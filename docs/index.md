@@ -28,7 +28,9 @@ These are Helium's addresses. For the full list, see [clusters/helium.md](cluste
 Read them in this order, or jump to the one you need.
 
 - [Getting started](getting-started.md): concepts, first login, your first app.
+- [Does my app fit?](fit.md): limits and alternatives before you start.
 - [Deploying apps](deploying-apps.md): Applications, sources, Helm chart checklist.
+- [Standards profile](standards.md): the default rules your project is held to and how to adjust them.
 - [Workload requirements](workload-requirements.md): Pod Security, resources, kinds you can create.
 - [Exposing apps](exposing-apps.md): HTTPRoute, gateway limits, custom domains.
 - [Secrets](secrets.md): SealedSecrets, private images, private repositories.
