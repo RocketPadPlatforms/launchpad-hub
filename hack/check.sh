@@ -70,4 +70,10 @@ _kube_image=$(sed -n 's/^ARG KUBE_VERSION=//p' lp-check/Dockerfile 2>/dev/null |
 assert "lp-check: image Kubernetes version matches render.sh" \
   "$(jq -n --arg r "$_kube_render" --arg i "$_kube_image" '$ARGS.named')" '.r != "" and .r == .i'
 
+# every docs page a finding links to exists
+_lp_pages=$({ grep -ohE '[a-z0-9-]+\.md' lp-check/lp-check lp-check/render.sh lp-check/static.sh lp-check/apiserver.sh 2>/dev/null || true; } | sort -u)
+_lp_missing=$(for f in $_lp_pages; do [ -f "docs/$f" ] || echo "$f"; done | jq -R . | jq -cs .)
+assert "lp-check: linked docs pages exist" \
+  "$(jq -n --arg pages "$_lp_pages" --argjson missing "$_lp_missing" '$ARGS.named')" '.pages != "" and .missing == []'
+
 exit $failed
