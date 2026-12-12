@@ -1,6 +1,6 @@
 # Deploying apps
 
-You deploy by creating Argo CD Applications in your project. This page covers how to create and change them, where they can read from, and what to check in a Helm chart before you use it.
+You deploy by creating Argo CD Applications in your project. This page covers how to create and change them, where they can read from, and what to check in a Helm chart before you use it. Examples use the tenant `acme`.
 
 ## Repository layout
 

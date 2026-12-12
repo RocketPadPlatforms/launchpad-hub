@@ -1,6 +1,6 @@
 # Limits
 
-Your tenant has a quota that is shared by all of its namespaces `acme-*`: what one namespace uses is not available to the others. You cannot change quotas yourself; see [Raising limits](#raising-limits).
+Your tenant has a quota that is shared by all of its namespaces `<tenant>-*`: what one namespace uses is not available to the others. You cannot change quotas yourself; see [Raising limits](#raising-limits). Examples use the tenant `acme`.
 
 ## Quota
 

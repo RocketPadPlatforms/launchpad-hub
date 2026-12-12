@@ -1,6 +1,6 @@
 # Secrets
 
-Never commit a password, token or key to Git in plain text. You encrypt each value with `kubeseal` on your own computer and commit the result as a `SealedSecret`. The platform decrypts it into a normal `Secret` in your namespace. Only the platform can decrypt it, so the encrypted file is safe in Git.
+Never commit a password, token or key to Git in plain text. You encrypt each value with `kubeseal` on your own computer and commit the result as a `SealedSecret`. The platform decrypts it into a normal `Secret` in your namespace. Only the platform can decrypt it, so the encrypted file is safe in Git. Examples use the tenant `acme`.
 
 ## Sealing a value
 
