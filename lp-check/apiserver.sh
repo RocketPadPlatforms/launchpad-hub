@@ -102,7 +102,7 @@ _lp_api_setup() {
 }
 
 # objects -> {object, namespace, via, manifest, real, fail} per dry-run: each object (Namespaces
-# and Applications are checked statically) plus one Pod per workload template. Roles come
+# and Argo CD objects are checked statically) plus one Pod per workload template. Roles come
 # first and are created for real (real: true), so RoleBindings in the same input find them.
 # Objects without a name get a ready finding (fail) instead.
 # shellcheck disable=SC2016
@@ -111,7 +111,7 @@ def tmpl: if (.apiVersion | test("^(apps|batch)/")) | not then null
   elif .kind == "CronJob" then .spec.jobTemplate.spec.template
   elif .kind | IN("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job") then .spec.template
   else null end;
-[.[] | select((.apiVersion == "v1" and .kind == "Namespace") or ((.apiVersion | startswith("argoproj.io/")) and .kind == "Application") | not)
+[.[] | select((.apiVersion == "v1" and .kind == "Namespace") or (.apiVersion | startswith("argoproj.io/")) | not)
  | . as $o | {object: "\(.kind)/\(.metadata.name // .metadata.generateName // "")", namespace: (.metadata.namespace // ""), via: ""} as $id
  | if (.metadata.name // "") == "" then $id + {fail: "metadata.name required (generateName is not supported by Argo CD apply)"}
    # Capsule runs tenant pods in a user namespace
@@ -158,7 +158,7 @@ apiserver_checks() {
   local nss items item err mode
   command -v etcd kube-apiserver kubectl openssl >/dev/null \
     || lp_die "the apiserver phase needs etcd, kube-apiserver, kubectl and openssl on PATH"
-  nss=$(jq -c --argjson cfg "$3" '[$cfg.namespace, (.[].metadata.namespace // empty)] | unique' <<<"$1") \
+  nss=$(jq -c --argjson cfg "$3" '[$cfg.namespace, (.[] | select(.apiVersion | startswith("argoproj.io/") | not) | .metadata.namespace // empty)] | unique' <<<"$1") \
     || lp_die "cannot list namespaces"
   items=$(jq -c "$LP_API_ITEMS_JQ" <<<"$1") || lp_die "cannot prepare the dry-run"
   _lp_api_start "$(jq -r .tenant <<<"$3")"

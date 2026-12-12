@@ -5,9 +5,10 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 2
 failed=0
 keys=$(mktemp -d)
+repos=$(mktemp -d)
 TMPDIR=$(mktemp -d)
-export TMPDIR
-trap 'rm -rf "$TMPDIR" "$keys"' EXIT
+export TMPDIR GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+trap 'rm -rf "$TMPDIR" "$keys" "$repos"' EXIT
 
 result() { # result NAME OK DETAILS
   if [ "$2" = true ]; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     /' <<<"$3"; failed=1; fi
@@ -63,6 +64,55 @@ acase namespace_defaulting    0 "0 FAIL"                      -- fixtures/good/n
 acase role_binding_same_input 0 "0 FAIL"                      -- fixtures/good/role-binding.yaml
 acase generate_name           1 "metadata.name required (generateName is not supported by Argo CD apply)" -- fixtures/bad/generate-name.yaml
 grep -q 'null' <<<"$last_out" && result generate_name_no_null false "$last_out"
+
+# Argo CD Applications: fixture git repos with file:// URLs, placeholders filled in
+fill() { # fill FILE SELF_URL
+  sed -e "s|@CHART_URL@|$chart_url|g" -e "s|@CHART_REV@|$chart_rev|g" -e "s|@TENANT_URL@|$tenant_url|g" \
+    -e "s|@SELF_URL@|$2|g" "$1"
+}
+mkrepo() { # mkrepo NAME DIR... -> git repo $repos/NAME.git with the DIRs' files, later ones win
+  local r=$repos/$1.git f
+  shift
+  mkdir -p "$r"
+  for f in "$@"; do cp -r "$f"/. "$r"; done
+  while IFS= read -r f; do fill "$f" "file://$r" >"$f.tmp" && mv "$f.tmp" "$f"; done < <(find "$r" -name '*.yaml')
+  { git -C "$r" init -q -b main && git -C "$r" add -A \
+      && git -C "$r" -c user.name=lp-check -c user.email=lp-check@example.invalid commit -qm fixture; } >/dev/null \
+    || { echo "cannot build fixture repo $r" >&2; exit 2; }
+}
+chart_url="" chart_rev="" tenant_url=""
+mkrepo web fixtures/apps/chart
+chart_url=file://$repos/web.git chart_rev=$(git -C "$repos/web.git" rev-parse HEAD)
+mkrepo tenant fixtures/apps/tenant
+mkrepo tenant-small fixtures/apps/tenant fixtures/apps/tenant-small
+tenant_url=file://$repos/tenant.git small_url=file://$repos/tenant-small.git
+mkdir "$repos/cases"
+for f in fixtures/apps/cases/*.yaml; do fill "$f" "" >"$repos/cases/${f##*/}"; done
+for i in $(seq 21); do sed "s/@N@/$i/g" "$repos/cases/count-app.yaml"; echo ---; done >"$repos/cases/count.yaml"
+c=$repos/cases
+
+acase app_multisource_values  0 "0 FAIL"            -- --self-repo "$tenant_url" --repo "$chart_url" --repo "$tenant_url" \
+  "$repos/tenant.git/apps/web/application.yaml"
+acase app_values_applied      1 "[LimitRange]"      -- --self-repo "$small_url" --repo "$chart_url" --repo "$small_url" \
+  "$repos/tenant-small.git/apps/web/application.yaml"
+acase app_directory_source    0 "0 FAIL"            -- --self-repo "$tenant_url" --repo "$tenant_url" \
+  "$repos/tenant.git/apps/web-secrets/application.yaml"
+# without --self-repo the source is cloned at main; its extra manifest is read
+tcase app_directory_rendered  1 "[service-type]"    -- "$repos/tenant-small.git/apps/web-secrets/application.yaml"
+tcase appset_kind             1 "[app-kind]"        -- "$c/appset.yaml"
+tcase app_wrong_project       1 "[app-project]"     -- "$c/wrong-project.yaml"
+tcase app_wrong_namespace     1 "[app-namespace]"   -- "$c/wrong-namespace.yaml"
+tcase app_wrong_destination   1 "[app-destination]" -- "$c/wrong-destination.yaml"
+tcase app_oci_source          1 "[app-source]"      -- --repo "$chart_url" "$c/oci.yaml"
+tcase app_unlisted_repo       1 "[app-source]"      -- --repo "$tenant_url" "$c/unlisted.yaml"
+tcase app_count               1 "[app-count]"       -- "$c/count.yaml"
+tcase private_repo_without_token_warns 0 "skipped, no access" -- "$c/private.yaml"
+# the other source is still rendered and checked
+LAUNCHPAD_REPO_TOKEN="" tcase private_repo_other_sources 1 "[priority-class]" -- "$c/private-priority.yaml"
+# a token never shows up in the output
+LAUNCHPAD_REPO_TOKEN=lp-check-secret-token tcase token_not_printed 0 "skipped, no access" -- "$c/private.yaml"
+b64=$(printf x-access-token:lp-check-secret-token | base64 -w0)
+grep -qF -e lp-check-secret-token -e "$b64" <<<"$last_out" && result token_not_printed_clean false "$last_out"
 
 # no_stray_processes: nothing survives the runs above, nor a SIGTERM mid-run
 stray() { pgrep -fa "kube-apiserver --etcd-servers http://127.0.0.1:[0-9]+ --cert-dir $TMPDIR/|etcd --data-dir $TMPDIR/"; }

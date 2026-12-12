@@ -1,0 +1,8 @@
+image:
+  repository: nginxinc/nginx-unprivileged
+  tag: ""
+priorityClassName: ""
+# memory request below the limit: the tenant values must override it
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 256Mi}
