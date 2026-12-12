@@ -29,16 +29,30 @@ _lp_kubeconfig() {
     "$LP_API_SERVER" "$1" "$2" "$1" >"$LP_API_DIR/$1.kubeconfig"
 }
 
-# shortcut: a free port can be taken again before etcd/kube-apiserver bind it; retry the run if that happens
+# Ports below the kernel's ephemeral range, so outgoing connections never take them.
+# A port can still be taken before etcd/kube-apiserver bind it; _lp_api_start retries once.
 _lp_free_port() {
-  local p
+  local p lo=10000 hi
+  read -r hi _ </proc/sys/net/ipv4/ip_local_port_range 2>/dev/null || hi=32768
+  [[ $hi =~ ^[0-9]+$ ]] && [ "$hi" -gt $((lo + 1000)) ] || hi=32768
   while :; do
-    p=$((20000 + RANDOM % 40000))
+    p=$((lo + RANDOM % (hi - lo)))
     (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null || { echo "$p"; return; }
   done
 }
 
 _lp_api_start() {
+  _lp_api_try "$1" && return 0
+  if grep -qs 'address already in use' "$LP_API_DIR/etcd.log" "$LP_API_DIR/apiserver.log"; then
+    lp_api_stop
+    _lp_api_try "$1" && return 0
+  fi
+  { echo "lp-check: apiserver did not become ready, last log lines:"; tail -n 20 "$LP_API_DIR/apiserver.log"; } >&2
+  exit 2
+}
+
+# _lp_api_try TENANT: starts etcd and kube-apiserver; status 1 if they do not become ready
+_lp_api_try() {
   local tenant=$1 d p1 p2 p3 end at tt
   LP_API_DIR=$(mktemp -d) || lp_die "cannot create a temporary directory"
   d=$LP_API_DIR
@@ -62,12 +76,12 @@ _lp_api_start() {
     --advertise-address 192.0.2.1 --endpoint-reconciler-type none >"$d/apiserver.log" 2>&1 &
   LP_API_PIDS+=($!)
   end=$((SECONDS + 60))
-  while [ "$SECONDS" -lt "$end" ] && kill -0 "${LP_API_PIDS[1]}" 2>/dev/null; do
+  # stops early when etcd or the apiserver exits, e.g. on a taken port
+  while [ "$SECONDS" -lt "$end" ] && kill -0 "${LP_API_PIDS[0]}" 2>/dev/null && kill -0 "${LP_API_PIDS[1]}" 2>/dev/null; do
     [ "$(_lp_k admin get --raw /readyz --request-timeout 5s 2>/dev/null)" = ok ] && return 0
     sleep 0.5
   done
-  { echo "lp-check: apiserver did not become ready, last log lines:"; tail -n 20 "$d/apiserver.log"; } >&2
-  exit 2
+  return 1
 }
 
 # _lp_api_setup RULES_JSON CONFIG_JSON NAMESPACES_JSON
@@ -114,7 +128,7 @@ def tmpl: if (.apiVersion | test("^(apps|batch)/")) | not then null
 [.[] | select((.apiVersion == "v1" and .kind == "Namespace") or (.apiVersion | startswith("argoproj.io/")) | not)
  | . as $o | {object: "\(.kind)/\(.metadata.name // .metadata.generateName // "")", namespace: (.metadata.namespace // ""), via: ""} as $id
  | if (.metadata.name // "") == "" then $id + {fail: "metadata.name required (generateName is not supported by Argo CD apply)"}
-   # Capsule runs tenant pods in a user namespace
+   # the tenant controller sets hostUsers: false
    else ($id + {real: (.apiVersion == "rbac.authorization.k8s.io/v1" and .kind == "Role"),
                 manifest: (if .apiVersion == "v1" and .kind == "Pod" then .spec.hostUsers //= false else . end)}),
      (tmpl | objects | $id + {via: "pod template: ", manifest: {apiVersion: "v1", kind: "Pod",

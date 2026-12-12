@@ -140,7 +140,10 @@ result no_stray_processes "$ok" "before: ${leftover:-none}; apiserver seen: ${st
 # apiserver_fail: the secure port is already taken
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lp-check -days 1 \
   -keyout "$keys/key" -out "$keys/crt" 2>/dev/null
-port=$((20000 + RANDOM % 40000))
+# same range as _lp_free_port in apiserver.sh: below the ephemeral ports
+read -r hi _ </proc/sys/net/ipv4/ip_local_port_range 2>/dev/null || hi=32768
+[[ $hi =~ ^[0-9]+$ ]] && [ "$hi" -gt 11000 ] || hi=32768
+port=$((10000 + RANDOM % (hi - 10000)))
 openssl s_server -www -accept "127.0.0.1:$port" -cert "$keys/crt" -key "$keys/key" >/dev/null 2>&1 </dev/null &
 holder=$!
 for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break; sleep 0.2; done
