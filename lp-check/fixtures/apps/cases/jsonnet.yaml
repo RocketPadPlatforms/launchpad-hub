@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: plain
+  namespace: tenants-acme
+spec:
+  project: acme
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: acme-web
+  source:
+    repoURL: @PLAIN_URL@
+    targetRevision: main
+    path: .
+    directory:
+      jsonnet:
+        tlas: [{name: env, value: prod}]
