@@ -1,0 +1,7 @@
+apiVersion: example.org/v1
+kind: Widget
+metadata:
+  name: gadget
+  namespace: acme-web
+spec:
+  size: 3

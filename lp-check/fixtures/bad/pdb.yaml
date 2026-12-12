@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: acme-web
+spec:
+  maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: web

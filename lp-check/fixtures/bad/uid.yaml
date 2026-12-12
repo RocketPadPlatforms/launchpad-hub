@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: uid
+  namespace: acme-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: uid
+  template:
+    metadata:
+      labels:
+        app: uid
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70000
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
