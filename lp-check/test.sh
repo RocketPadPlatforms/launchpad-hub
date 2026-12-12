@@ -68,6 +68,7 @@ grep -q 'null' <<<"$last_out" && result generate_name_no_null false "$last_out"
 # Argo CD Applications: fixture git repos with file:// URLs, placeholders filled in
 fill() { # fill FILE SELF_URL
   sed -e "s|@CHART_URL@|$chart_url|g" -e "s|@CHART_REV@|$chart_rev|g" -e "s|@TENANT_URL@|$tenant_url|g" \
+    -e "s|@PLAIN_URL@|$plain_url|g" \
     -e "s|@SELF_URL@|$2|g" "$1"
 }
 mkrepo() { # mkrepo NAME DIR... -> git repo $repos/NAME.git with the DIRs' files, later ones win
@@ -80,8 +81,10 @@ mkrepo() { # mkrepo NAME DIR... -> git repo $repos/NAME.git with the DIRs' files
       && git -C "$r" -c user.name=lp-check -c user.email=lp-check@example.invalid commit -qm fixture; } >/dev/null \
     || { echo "cannot build fixture repo $r" >&2; exit 2; }
 }
-chart_url="" chart_rev="" tenant_url=""
+chart_url="" chart_rev="" tenant_url="" plain_url=""
 mkrepo web fixtures/apps/chart
+mkrepo plain fixtures/apps/plain
+plain_url=file://$repos/plain.git
 chart_url=file://$repos/web.git chart_rev=$(git -C "$repos/web.git" rev-parse HEAD)
 mkrepo tenant fixtures/apps/tenant
 mkrepo tenant-small fixtures/apps/tenant fixtures/apps/tenant-small
@@ -113,6 +116,12 @@ LAUNCHPAD_REPO_TOKEN="" tcase private_repo_other_sources 1 "[priority-class]" --
 LAUNCHPAD_REPO_TOKEN=lp-check-secret-token tcase token_not_printed 0 "skipped, no access" -- "$c/private.yaml"
 b64=$(printf x-access-token:lp-check-secret-token | base64 -w0)
 grep -qF -e lp-check-secret-token -e "$b64" <<<"$last_out" && result token_not_printed_clean false "$last_out"
+tcase app_no_path_is_root     1 "[service-type]"    -- "$c/no-path.yaml"
+tcase app_revision_not_found  1 "revision does-not-exist not found in" -- "$c/bad-rev.yaml"
+grep -qF "no access" <<<"$last_out" && result app_revision_not_found_no_warn false "$last_out"
+tcase app_source_no_objects   0 "source 1 renders no objects" -- "$c/no-objects.yaml"
+tcase app_plugin_source       0 "not rendered (plugin)"  -- "$c/plugin.yaml"
+tcase app_jsonnet_source      0 "not rendered (jsonnet)" -- "$c/jsonnet.yaml"
 
 # no_stray_processes: nothing survives the runs above, nor a SIGTERM mid-run
 stray() { pgrep -fa "kube-apiserver --etcd-servers http://127.0.0.1:[0-9]+ --cert-dir $TMPDIR/|etcd --data-dir $TMPDIR/"; }
@@ -143,6 +152,23 @@ ips=$(grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' <<<"$last_out" | grep -vE '^(127\.|
 ok=false
 [ -z "$ips" ] && ok=true
 result apiserver_fail_no_host_ip "$ok" "addresses in the output: $ips"
+# token_github_only: a clone from another https host is sent without the token header
+sed "s|$plain_url|https://127.0.0.1:$port/acme.git|" "$c/no-path.yaml" >"$c/https.yaml"
+LAUNCHPAD_REPO_TOKEN=lp-check-secret-token GIT_SSL_NO_VERIFY=1 GIT_TRACE_CURL=$keys/trace GIT_TRACE_CURL_NO_DATA=1 \
+  tcase token_github_only     0 "skipped, no access" -- "$c/https.yaml"
+ok=false
+grep -q 'Send header: GET' "$keys/trace" && ! grep -qi 'authorization' "$keys/trace" && ok=true
+result token_github_only_trace "$ok" "requests sent: $(grep -c 'Send header: GET' "$keys/trace"), authorization lines: $(grep -ci 'authorization' "$keys/trace")"
+# and github.com does get it (git redacts the value in traces); needs network, else skipped
+LAUNCHPAD_REPO_TOKEN=lp-check-secret-token GIT_TRACE_CURL=$keys/trace-gh GIT_TRACE_CURL_NO_DATA=1 \
+  ./lp-check --no-apiserver --tenant acme "$c/private.yaml" >/dev/null 2>&1
+if grep -q 'Send header: GET' "$keys/trace-gh" 2>/dev/null; then
+  ok=false
+  grep -q 'Send header: Authorization: Basic <redacted>' "$keys/trace-gh" && ok=true
+  result token_sent_to_github "$ok" "no redacted Authorization header in the github.com requests"
+else
+  echo "skip token_sent_to_github (no network)"
+fi
 kill "$holder"
 wait "$holder" 2>/dev/null
 [ -z "$(stray)" ] || result apiserver_fail_cleanup false "$(stray)"

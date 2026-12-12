@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: plain
+spec:
+  type: LoadBalancer
+  selector:
+    app: plain
+  ports:
+    - port: 8080

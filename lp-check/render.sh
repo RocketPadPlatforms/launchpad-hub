@@ -7,6 +7,9 @@
 # shortcut: hand-kept list of cluster-scoped kinds, they get no namespace; use API discovery if it grows
 LP_CLUSTER_KINDS='["Namespace","ClusterRole","ClusterRoleBinding","CustomResourceDefinition","PriorityClass","StorageClass","PersistentVolume","IngressClass","GatewayClass","RuntimeClass","CSIDriver","Node","APIService","ValidatingWebhookConfiguration","MutatingWebhookConfiguration","ValidatingAdmissionPolicy","ValidatingAdmissionPolicyBinding","MutatingAdmissionPolicy","MutatingAdmissionPolicyBinding"]'
 
+# Kubernetes version of the cluster, for .Capabilities.KubeVersion in charts
+LP_KUBE_VERSION=1.36.6
+
 lp_die() { echo "lp-check: $*" >&2; exit 2; }
 
 # _lp_finding LEVEL OBJECT NAMESPACE MESSAGE SOURCE DOC -> appended to $LP_FINDINGS
@@ -38,8 +41,8 @@ _lp_objects() {
 _lp_helm() {
   local dir=$1 release=$2 ns=$3 origin=$4 object=$5 src=$6 out1 out2 rc=1
   shift 6
-  out1=$(helm template "$release" "$dir" -n "$ns" "$@") || lp_die "helm template failed for $src"
-  out2=$(helm template "$release" "$dir" -n "$ns" "$@") || lp_die "helm template failed for $src"
+  out1=$(helm template "$release" "$dir" -n "$ns" --kube-version "$LP_KUBE_VERSION" "$@") || lp_die "helm template failed for $src"
+  out2=$(helm template "$release" "$dir" -n "$ns" --kube-version "$LP_KUBE_VERSION" "$@") || lp_die "helm template failed for $src"
   [ "$out1" = "$out2" ] || _lp_finding FAIL "$object" "$ns" \
     "chart renders differently on each run (random values, now or gen* functions); Argo CD would change it on every sync ($src)" \
     determinism deploying-apps.md
@@ -58,28 +61,38 @@ _lp_chart() {
   _lp_helm "$dir" "$release" "$ns" "$dir" "chart/$release" "$dir" "${args[@]}"
 }
 
-# _lp_checkout URL REV -> directory with REV checked out (cached per run), or status 1 without access.
-# The token goes to git through the environment: never on a command line, in a URL or in output.
+# _lp_git GIT_ARGS...: git without prompts or output. The token goes to git through the
+# environment (never on a command line, in a URL or in output), only for github.com, no redirects.
+_lp_git() {
+  (
+    export GIT_TERMINAL_PROMPT=0
+    if [ -n "${LAUNCHPAD_REPO_TOKEN:-}" ]; then
+      export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader \
+        GIT_CONFIG_KEY_1=http.followRedirects GIT_CONFIG_VALUE_1=false
+      GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$LAUNCHPAD_REPO_TOKEN" | base64 -w0)"
+      export GIT_CONFIG_VALUE_0
+    fi
+    git "$@"
+  ) >/dev/null 2>&1
+}
+
+# _lp_checkout URL REV -> directory with REV checked out (cached per run).
+# Status 1: no access (clone failed), 2: the repo has no such revision.
 _lp_checkout() {
   local url=$1 rev=$2 dir
   dir=$LP_WORK/repo-$(printf '%s\n%s' "$url" "$rev" | sha256sum | cut -c1-16)
   [ ! -e "$dir.failed" ] || return 1
+  [ ! -e "$dir.norev" ] || return 2
   [ ! -d "$dir" ] || { echo "$dir"; return 0; }
-  if [[ $url != -* && $rev != -* ]] && (
-    export GIT_TERMINAL_PROMPT=0
-    if [[ $url == https://* && -n ${LAUNCHPAD_REPO_TOKEN:-} ]]; then
-      export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
-      GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$LAUNCHPAD_REPO_TOKEN" | base64 -w0)"
-      export GIT_CONFIG_VALUE_0
-    fi
-    git clone -q --filter=blob:none --no-checkout -- "$url" "$dir" && git -C "$dir" checkout -q -f "$rev"
-  ) >/dev/null 2>&1; then
-    echo "$dir"
-  else
-    rm -rf "$dir"
-    touch "$dir.failed"
-    return 1
+  if [[ $url == -* || $rev == -* ]] || ! _lp_git clone -q --filter=blob:none --no-checkout -- "$url" "$dir"; then
+    rm -rf "$dir"; touch "$dir.failed"; return 1
   fi
+  if ! _lp_git -C "$dir" rev-parse -q --verify "$rev^{commit}" && ! _lp_git -C "$dir" rev-parse -q --verify "origin/$rev^{commit}"; then
+    rm -rf "$dir"; touch "$dir.norev"; return 2
+  fi
+  # blobs are fetched on checkout, so a failure here is an access problem
+  _lp_git -C "$dir" checkout -q -f "$rev" || { rm -rf "$dir"; touch "$dir.failed"; return 1; }
+  echo "$dir"
 }
 
 # _lp_inside ROOT PATH: PATH stays inside ROOT after resolving .. and symlinks
@@ -91,8 +104,8 @@ _lp_inside() {
 # _lp_app APPLICATION_JSON -> objects of its sources, like Argo CD renders them.
 # Sources the static app-source rule FAILs (oci://, repo not listed) are not fetched.
 _lp_app() {
-  local app=$1 name appns ns origin self="" top srcs n i s url rev path dir vf f ref p root
-  local -a dirs=() args=() depth=()
+  local app=$1 name appns ns origin self="" top srcs n i s url rev path dir ref p kind out rc
+  local -a dirs=() depth=()
   local -A refs=()
   command -v git >/dev/null || lp_die "Applications need git on PATH"
   name=$(jq -r '.metadata.name // ""' <<<"$app")
@@ -121,12 +134,18 @@ _lp_app() {
     fi
     if [ -n "$self" ] && [ "$url" = "$(jq -r .selfRepo <<<"$CONFIG_JSON")" ]; then
       dirs[i]=$self
-    elif ! dirs[i]=$(_lp_checkout "$url" "$rev"); then
-      dirs[i]=""
-      _lp_finding WARN "$origin" "$appns" \
-        "source $((i + 1)) $url at $rev skipped, no access (for a private repo set LAUNCHPAD_REPO_TOKEN)" \
-        app-source deploying-apps.md
-      continue
+    else
+      rc=0
+      dirs[i]=$(_lp_checkout "$url" "$rev") || rc=$?
+      if [ "$rc" -eq 1 ]; then
+        _lp_finding WARN "$origin" "$appns" \
+          "source $((i + 1)) $url at $rev skipped, no access (for a private repo set LAUNCHPAD_REPO_TOKEN)" \
+          app-source deploying-apps.md
+        continue
+      elif [ "$rc" -ne 0 ]; then
+        _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): revision $rev not found in $url" app-source deploying-apps.md
+        continue
+      fi
     fi
     ref=$(jq -r '.ref // ""' <<<"$s")
     [ -z "$ref" ] || refs[$ref]=${dirs[i]}
@@ -135,58 +154,81 @@ _lp_app() {
   for ((i = 0; i < n; i++)); do
     dir=${dirs[i]}
     s=$(jq -c ".[$i]" <<<"$srcs")
-    path=$(jq -r '.path // ""' <<<"$s")
-    # a ref-only source just provides value files
+    # a ref-only source just provides value files; any other source without a path is the repo root
+    path=$(jq -r 'if .path then .path elif .ref then "" else "." end' <<<"$s")
     [ -n "$dir" ] && [ -n "$path" ] || continue
     p=$dir/$path
     if ! _lp_inside "$dir" "$p" || [ ! -d "$p" ]; then
       _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): path $path is not a directory in the repo" app-source deploying-apps.md
       continue
     fi
-    if [ -f "$p/Chart.yaml" ]; then
-      args=()
-      while IFS= read -r vf; do
-        [ -n "$vf" ] || continue
-        if [[ $vf =~ ^\$([^/]+)/(.*)$ ]]; then
-          ref=${BASH_REMATCH[1]}
-          if [ -z "${refs[$ref]:-}" ]; then
-            if jq -e --arg r "$ref" 'any(.[]; .ref == $r)' <<<"$srcs" >/dev/null; then
-              _lp_finding WARN "$origin" "$appns" "source $((i + 1)) skipped, no access to the \$$ref repo" app-source deploying-apps.md
-            else
-              _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): no source has ref: $ref (value file $vf)" app-source deploying-apps.md
-            fi
-            continue 2
-          fi
-          f=${refs[$ref]}/${BASH_REMATCH[2]} root=${refs[$ref]}
-        else
-          f=$p/$vf root=$dir
-        fi
-        if ! _lp_inside "$root" "$f"; then
-          _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): value file $vf is outside its repo" app-source deploying-apps.md
-          continue 2
-        fi
-        [ -f "$f" ] || [ "$(jq -r '.helm.ignoreMissingValueFiles // false' <<<"$s")" != true ] || continue
-        args+=(-f "$f")
-      done < <(jq -r '.helm.valueFiles[]?' <<<"$s")
-      # Argo CD precedence: valueFiles < values/valuesObject < parameters
-      f=$(mktemp "$LP_WORK/values-XXXXXX.yaml") || lp_die "cannot create a temporary file"
-      jq -r 'if .helm.valuesObject then (.helm.valuesObject | tojson) else (.helm.values // "") end' <<<"$s" >"$f" \
-        || lp_die "cannot write helm values for $origin"
-      args+=(-f "$f")
-      while IFS= read -r -d '' vf; do args+=("$vf"); done < <(jq --raw-output0 '.helm.parameters[]?
-        | (if .forceString then "--set-string" else "--set" end), "\(.name)=\(.value | tostring | gsub(","; "\\,"))"' <<<"$s")
-      _lp_helm "$p" "$(jq -r --arg n "$name" '.helm.releaseName // $n' <<<"$s")" "$ns" "$origin" "$origin" \
-        "$origin source $((i + 1))" "${args[@]}"
-    elif [ -f "$p/kustomization.yaml" ] || [ -f "$p/kustomization.yml" ] || [ -f "$p/Kustomization" ]; then
-      _lp_finding WARN "$origin" "$appns" "source $((i + 1)): Kustomize sources are not rendered, not checked" app-source deploying-apps.md
+    depth=(-maxdepth 1)
+    [ "$(jq -r '.directory.recurse // false' <<<"$s")" != true ] || depth=()
+    kind=""
+    if jq -e 'has("plugin")' <<<"$s" >/dev/null; then kind=plugin
+    elif [ -f "$p/Chart.yaml" ]; then :
+    elif [ -f "$p/kustomization.yaml" ] || [ -f "$p/kustomization.yml" ] || [ -f "$p/Kustomization" ]; then kind=kustomize
+    elif jq -e '.directory.jsonnet // {} | length > 0' <<<"$s" >/dev/null \
+      || [ -n "$(find "$p" -mindepth 1 "${depth[@]}" -name '*.jsonnet' -print -quit)" ]; then kind=jsonnet
+    fi
+    if [ -n "$kind" ]; then
+      _lp_finding WARN "$origin" "$appns" "source $((i + 1)): not rendered ($kind), not checked" app-source deploying-apps.md
+      continue
+    fi
+    rc=0
+    out=$(_lp_source) || rc=$?
+    [ "$rc" -ne 3 ] || continue
+    [ "$rc" -eq 0 ] || exit 2
+    if [ -z "$out" ]; then
+      _lp_finding WARN "$origin" "$appns" "source $((i + 1)) renders no objects" app-source deploying-apps.md
     else
-      depth=(-maxdepth 1)
-      [ "$(jq -r '.directory.recurse // false' <<<"$s")" != true ] || depth=()
-      while IFS= read -r -d '' f; do _lp_objects "$origin" "$ns" <"$f"; done \
-        < <(find "$p" -mindepth 1 "${depth[@]}" -name '.*' -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print0 | sort -z)
+      echo "$out"
     fi
   done
   return 0
+}
+
+# _lp_source: objects of source $i of _lp_app, which sets s p dir srcs refs ns origin appns name depth.
+# Status 3: a finding explains why nothing was rendered.
+_lp_source() {
+  local vf f ref root args=()
+  if [ -f "$p/Chart.yaml" ]; then
+    while IFS= read -r vf; do
+      [ -n "$vf" ] || continue
+      if [[ $vf =~ ^\$([^/]+)/(.*)$ ]]; then
+        ref=${BASH_REMATCH[1]}
+        if [ -z "${refs[$ref]:-}" ]; then
+          if jq -e --arg r "$ref" 'any(.[]; .ref == $r)' <<<"$srcs" >/dev/null; then
+            _lp_finding WARN "$origin" "$appns" "source $((i + 1)) skipped, no access to the \$$ref repo" app-source deploying-apps.md
+          else
+            _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): no source has ref: $ref (value file $vf)" app-source deploying-apps.md
+          fi
+          return 3
+        fi
+        f=${refs[$ref]}/${BASH_REMATCH[2]} root=${refs[$ref]}
+      else
+        f=$p/$vf root=$dir
+      fi
+      if ! _lp_inside "$root" "$f"; then
+        _lp_finding FAIL "$origin" "$appns" "source $((i + 1)): value file $vf is outside its repo" app-source deploying-apps.md
+        return 3
+      fi
+      [ -f "$f" ] || [ "$(jq -r '.helm.ignoreMissingValueFiles // false' <<<"$s")" != true ] || continue
+      args+=(-f "$f")
+    done < <(jq -r '.helm.valueFiles[]?' <<<"$s")
+    # Argo CD precedence: valueFiles < values/valuesObject < parameters
+    f=$(mktemp "$LP_WORK/values-XXXXXX.yaml") || lp_die "cannot create a temporary file"
+    jq -r 'if .helm.valuesObject then (.helm.valuesObject | tojson) else (.helm.values // "") end' <<<"$s" >"$f" \
+      || lp_die "cannot write helm values for $origin"
+    args+=(-f "$f")
+    while IFS= read -r -d '' vf; do args+=("$vf"); done < <(jq --raw-output0 '.helm.parameters[]?
+      | (if .forceString then "--set-string" else "--set" end), "\(.name)=\(.value | tostring | gsub(","; "\\,"))"' <<<"$s")
+    _lp_helm "$p" "$(jq -r --arg n "$name" '.helm.releaseName // $n' <<<"$s")" "$ns" "$origin" "$origin" \
+      "$origin source $((i + 1))" "${args[@]}"
+  else
+    while IFS= read -r -d '' f; do _lp_objects "$origin" "$ns" <"$f"; done \
+      < <(find "$p" -mindepth 1 "${depth[@]}" -name '.*' -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print0 | sort -z)
+  fi
 }
 
 _lp_path() {
