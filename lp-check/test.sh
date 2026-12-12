@@ -22,6 +22,7 @@ _case() {
   out=$(./lp-check ${mode:+"$mode"} --tenant acme --app-domain helium.app.rpp.gmbh \
     --domain shop.acme.example "$@" 2>&1)
   rc=$?
+  last_out=$out
   [ "$rc" = "$want_exit" ] && grep -qF -- "$want" <<<"$out" && ok=true
   result "$name" "$ok" "exit $rc, want $want_exit and \"$want\""$'\n'"$out"
 }
@@ -59,6 +60,9 @@ acase clusterrole_rbac        1 "[RBAC]"                      -- fixtures/bad/cl
 acase crd_schema              1 "[schema]"                    -- fixtures/bad/cnpg-typo.yaml
 acase unknown_kind            1 "[kinds]"                     -- fixtures/bad/unknown-kind.yaml
 acase namespace_defaulting    0 "0 FAIL"                      -- fixtures/good/no-namespace.yaml --namespace acme-web
+acase role_binding_same_input 0 "0 FAIL"                      -- fixtures/good/role-binding.yaml
+acase generate_name           1 "metadata.name required (generateName is not supported by Argo CD apply)" -- fixtures/bad/generate-name.yaml
+grep -q 'null' <<<"$last_out" && result generate_name_no_null false "$last_out"
 
 # no_stray_processes: nothing survives the runs above, nor a SIGTERM mid-run
 stray() { pgrep -fa "kube-apiserver --etcd-servers http://127.0.0.1:[0-9]+ --cert-dir $TMPDIR/|etcd --data-dir $TMPDIR/"; }
@@ -84,6 +88,11 @@ for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break
 export LP_CHECK_APISERVER_PORT=$port
 acase apiserver_fail          2 "apiserver"                   -- fixtures/good/web.yaml
 unset LP_CHECK_APISERVER_PORT
+# the apiserver log must not show the host's addresses
+ips=$(grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' <<<"$last_out" | grep -vE '^(127\.|192\.0\.2\.|198\.51\.100\.)')
+ok=false
+[ -z "$ips" ] && ok=true
+result apiserver_fail_no_host_ip "$ok" "addresses in the output: $ips"
 kill "$holder"
 wait "$holder" 2>/dev/null
 [ -z "$(stray)" ] || result apiserver_fail_cleanup false "$(stray)"

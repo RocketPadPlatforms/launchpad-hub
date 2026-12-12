@@ -18,11 +18,15 @@ lp_api_stop() {
 
 # _lp_k admin|tenant KUBECTL_ARGS...
 _lp_k() {
-  local tok
-  tok=$(cat "$LP_API_DIR/$1.token")
+  local user=$1
   shift
-  KUBECONFIG="$LP_API_DIR/kubeconfig" kubectl --server "$LP_API_SERVER" --insecure-skip-tls-verify \
-    --token "$tok" --cache-dir "$LP_API_DIR/cache" "$@"
+  kubectl --kubeconfig "$LP_API_DIR/$user.kubeconfig" --cache-dir "$LP_API_DIR/cache" --request-timeout 30s "$@"
+}
+
+# _lp_kubeconfig USER TOKEN: tokens stay off kubectl's command line
+_lp_kubeconfig() {
+  printf 'apiVersion: v1\nkind: Config\nclusters: [{name: lp-check, cluster: {server: "%s", insecure-skip-tls-verify: true}}]\nusers: [{name: %s, user: {token: "%s"}}]\ncontexts: [{name: lp-check, context: {cluster: lp-check, user: %s}}]\ncurrent-context: lp-check\n' \
+    "$LP_API_SERVER" "$1" "$2" "$1" >"$LP_API_DIR/$1.kubeconfig"
 }
 
 # shortcut: a free port can be taken again before etcd/kube-apiserver bind it; retry the run if that happens
@@ -35,25 +39,28 @@ _lp_free_port() {
 }
 
 _lp_api_start() {
-  local tenant=$1 d p1 p2 p3 end
+  local tenant=$1 d p1 p2 p3 end at tt
   LP_API_DIR=$(mktemp -d) || lp_die "cannot create a temporary directory"
   d=$LP_API_DIR
   p1=$(_lp_free_port) p2=$(_lp_free_port) p3=${LP_CHECK_APISERVER_PORT:-$(_lp_free_port)}
+  LP_API_SERVER=https://127.0.0.1:$p3
   openssl genrsa -out "$d/sa.key" 2048 2>/dev/null || lp_die "openssl genrsa failed"
-  { openssl rand -hex 16 >"$d/admin.token" && openssl rand -hex 16 >"$d/tenant.token"; } || lp_die "openssl rand failed"
+  { at=$(openssl rand -hex 16) && tt=$(openssl rand -hex 16); } || lp_die "openssl rand failed"
   printf '%s,admin,admin,system:masters\n%s,system:serviceaccount:tenants:%s,%s,"system:serviceaccounts,system:serviceaccounts:tenants"\n' \
-    "$(cat "$d/admin.token")" "$(cat "$d/tenant.token")" "$tenant" "$tenant" >"$d/tokens.csv"
-  : >"$d/kubeconfig"
+    "$at" "$tt" "$tenant" "$tenant" >"$d/tokens.csv"
+  _lp_kubeconfig admin "$at"
+  _lp_kubeconfig tenant "$tt"
   etcd --data-dir "$d/etcd" --listen-client-urls "http://127.0.0.1:$p1" --advertise-client-urls "http://127.0.0.1:$p1" \
     --listen-peer-urls "http://127.0.0.1:$p2" >"$d/etcd.log" 2>&1 &
   LP_API_PIDS+=($!)
+  # documentation addresses (RFC 5737), so the log never shows the host's IP
   kube-apiserver --etcd-servers "http://127.0.0.1:$p1" --cert-dir "$d/certs" --secure-port "$p3" --bind-address 127.0.0.1 \
     --token-auth-file "$d/tokens.csv" --authorization-mode RBAC --disable-admission-plugins ServiceAccount \
     --service-account-issuer https://lp-check --service-account-key-file "$d/sa.key" \
-    --service-account-signing-key-file "$d/sa.key" --service-cluster-ip-range 10.96.0.0/16 \
-    --runtime-config admissionregistration.k8s.io/v1=true --allow-privileged=true >"$d/apiserver.log" 2>&1 &
+    --service-account-signing-key-file "$d/sa.key" --service-cluster-ip-range 198.51.100.0/24 \
+    --runtime-config admissionregistration.k8s.io/v1=true --allow-privileged=true \
+    --advertise-address 192.0.2.1 --endpoint-reconciler-type none >"$d/apiserver.log" 2>&1 &
   LP_API_PIDS+=($!)
-  LP_API_SERVER=https://127.0.0.1:$p3
   end=$((SECONDS + 60))
   while [ "$SECONDS" -lt "$end" ] && kill -0 "${LP_API_PIDS[1]}" 2>/dev/null; do
     [ "$(_lp_k admin get --raw /readyz --request-timeout 5s 2>/dev/null)" = ok ] && return 0
@@ -94,26 +101,33 @@ _lp_api_setup() {
   done
 }
 
-# objects -> {object, namespace, via, manifest} per dry-run: each object (Namespaces and
-# Applications are checked statically) plus one Pod per workload template
+# objects -> {object, namespace, via, manifest, real, fail} per dry-run: each object (Namespaces
+# and Applications are checked statically) plus one Pod per workload template. Roles come
+# first and are created for real (real: true), so RoleBindings in the same input find them.
+# Objects without a name get a ready finding (fail) instead.
 # shellcheck disable=SC2016
 LP_API_ITEMS_JQ='
 def tmpl: if (.apiVersion | test("^(apps|batch)/")) | not then null
   elif .kind == "CronJob" then .spec.jobTemplate.spec.template
   elif .kind | IN("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job") then .spec.template
   else null end;
-.[] | select((.apiVersion == "v1" and .kind == "Namespace") or ((.apiVersion | startswith("argoproj.io/")) and .kind == "Application") | not)
-| . as $o | {object: "\(.kind)/\(.metadata.name // "")", namespace: (.metadata.namespace // "")} as $id
-# Capsule runs tenant pods in a user namespace
-| ($id + {via: "", manifest: (if .apiVersion == "v1" and .kind == "Pod" then .spec.hostUsers //= false else . end)}),
-  (tmpl | objects | $id + {via: "pod template: ", manifest: {apiVersion: "v1", kind: "Pod",
-    metadata: ((.metadata // {}) + {name: ("\($o.kind)-\($o.metadata.name)" | ascii_downcase), namespace: $o.metadata.namespace}),
-    spec: (.spec | .hostUsers //= false)}})
+[.[] | select((.apiVersion == "v1" and .kind == "Namespace") or ((.apiVersion | startswith("argoproj.io/")) and .kind == "Application") | not)
+ | . as $o | {object: "\(.kind)/\(.metadata.name // .metadata.generateName // "")", namespace: (.metadata.namespace // ""), via: ""} as $id
+ | if (.metadata.name // "") == "" then $id + {fail: "metadata.name required (generateName is not supported by Argo CD apply)"}
+   # Capsule runs tenant pods in a user namespace
+   else ($id + {real: (.apiVersion == "rbac.authorization.k8s.io/v1" and .kind == "Role"),
+                manifest: (if .apiVersion == "v1" and .kind == "Pod" then .spec.hostUsers //= false else . end)}),
+     (tmpl | objects | $id + {via: "pod template: ", manifest: {apiVersion: "v1", kind: "Pod",
+       metadata: ((.metadata // {}) + {name: ("\($o.kind)-\($o.metadata.name)" | ascii_downcase), namespace: $o.metadata.namespace}),
+       spec: (.spec | .hostUsers //= false)}})
+   end]
+| (map(select(.real)) + map(select(.real | not)))[]
 '
 
 # kubectl error ($err) for item ($item) -> finding
 # shellcheck disable=SC2016
 LP_API_FINDING_JQ='
+if $item.fail then {level: "FAIL", object: $item.object, namespace: $item.namespace, message: $item.fail, source: "schema", doc: "workload-requirements.md"} else
 ($err | split("\n") | map(select(. != "" and (startswith("Warning:") | not))) | join("; ")) as $raw
 | ($raw | sub("^Error from server \\([A-Za-z]+\\): (error when [a-z]+ \"STDIN\": )?"; "")) as $m
 | (if ($raw | test("ValidatingAdmissionPolicy .[^ ]+. with binding")) then
@@ -125,8 +139,9 @@ LP_API_FINDING_JQ='
      {source: "PodSecurity", message: ($m | sub("^.*(?<v>violates PodSecurity)"; "\(.v)")), doc: "workload-requirements.md"}
    elif ($raw | test("limit to request ratio|usage per (Container|Pod) is")) then
      {source: "LimitRange", message: ($m | sub("^.* is forbidden: "; "")), doc: "workload-requirements.md"}
-   elif ($raw | test("is forbidden: User ")) then
-     {source: "RBAC", message: "kind not allowed for tenants", doc: "workload-requirements.md"}
+   elif ($raw | test("is forbidden: [Uu]ser ")) then
+     {source: "RBAC", message: (if ($raw | test("cannot (get|create) resource")) then "kind not allowed for tenants" else $m end),
+      doc: "workload-requirements.md"}
    elif ($raw | test("no matches for kind|the server doesn.t have a resource type|could not find the requested resource")) then
      {source: "kinds", message: "kind not available for tenants", doc: "workload-requirements.md"}
    elif ($raw | test("is invalid|strict decoding error|unknown field|error validating|BadRequest")) then
@@ -135,11 +150,12 @@ LP_API_FINDING_JQ='
      {source: "unknown", message: (if $m == "" then "dry-run failed without a message" else $m end), doc: "workload-requirements.md"}
    end) as $f
 | {level: "FAIL", object: $item.object, namespace: $item.namespace, message: "\($item.via)\($f.message)", source: $f.source, doc: $f.doc}
+end
 '
 
 # apiserver_checks OBJECTS_JSON RULES_JSON CONFIG_JSON -> findings as JSON lines
 apiserver_checks() {
-  local nss items item err
+  local nss items item err mode
   command -v etcd kube-apiserver kubectl openssl >/dev/null \
     || lp_die "the apiserver phase needs etcd, kube-apiserver, kubectl and openssl on PATH"
   nss=$(jq -c --argjson cfg "$3" '[$cfg.namespace, (.[].metadata.namespace // empty)] | unique' <<<"$1") \
@@ -149,7 +165,11 @@ apiserver_checks() {
   _lp_api_setup "$2" "$3" "$nss"
   while IFS= read -r item; do
     [ -n "$item" ] || continue
-    err=$(jq -c .manifest <<<"$item" | _lp_k tenant apply --dry-run=server -f - 2>&1 >/dev/null) && continue
+    err=""
+    if [ "$(jq -r '.fail // ""' <<<"$item")" = "" ]; then
+      [ "$(jq -r .real <<<"$item")" = true ] && mode=() || mode=(--dry-run=server)
+      err=$(jq -c .manifest <<<"$item" | _lp_k tenant apply "${mode[@]}" -f - 2>&1 >/dev/null) && continue
+    fi
     jq -nc --arg err "$err" --argjson item "$item" "$LP_API_FINDING_JQ" || lp_die "cannot classify a dry-run error"
   done <<<"$items"
 }
