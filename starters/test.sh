@@ -180,4 +180,23 @@ _stateful_postgres_needs_secret() {
 }
 _stateful_postgres_needs_secret
 
+# stateful_no_pdb_at_one_replica: PDB must not be rendered when replicaCount=1
+_stateful_no_pdb_at_one_replica() {
+  local tmpdir out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_no_pdb_at_one_replica false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set podDisruptionBudget.enabled=true 2>&1)
+  local ok=false
+  grep -qF "PodDisruptionBudget" <<<"$out" \
+    && { result stateful_no_pdb_at_one_replica false "PodDisruptionBudget rendered at replicaCount=1"; return; }
+  ok=true
+  result stateful_no_pdb_at_one_replica "$ok" ""
+}
+_stateful_no_pdb_at_one_replica
+
 exit $failed

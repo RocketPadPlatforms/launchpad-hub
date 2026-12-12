@@ -81,7 +81,8 @@ autoscaling:
   maxReplicas: 3
   targetCPUUtilizationPercentage: 80
 
-# PodDisruptionBudget is not rendered for stateful apps (single replica, Recreate strategy).
+# PodDisruptionBudget: only rendered when enabled AND replicaCount > 1 AND
+# persistence is off (persistence forces a single Recreate replica).
 podDisruptionBudget:
   enabled: false
 
