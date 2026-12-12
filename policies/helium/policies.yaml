@@ -1,0 +1,343 @@
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-httproute-no-regex"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - "gateway.networking.k8s.io"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "httproutes"
+  "validations":
+  - "expression": "!has(object.spec.rules) || object.spec.rules.all(r, !has(r.matches) || r.matches.all(m, (!has(m.path) || (!has(m.path.type) || m.path.type != 'RegularExpression')) && (!has(m.headers) || m.headers.all(h, (!has(h.type) || h.type != 'RegularExpression'))) && (!has(m.queryParams) || m.queryParams.all(q, (!has(q.type) || q.type != 'RegularExpression')))))"
+    "message": "RegularExpression matches are not allowed on tenant HTTPRoutes: a regex the gateway rejects blocks route updates for every tenant. Use PathPrefix or Exact."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-httproute-no-regex"
+"spec":
+  "policyName": "tenant-httproute-no-regex"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-grpcroute-no-regex"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - "gateway.networking.k8s.io"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "grpcroutes"
+  "validations":
+  - "expression": "!has(object.spec.rules) || object.spec.rules.all(r, !has(r.matches) || r.matches.all(m, (!has(m.method) || (!has(m.method.type) || m.method.type != 'RegularExpression')) && (!has(m.headers) || m.headers.all(h, (!has(h.type) || h.type != 'RegularExpression')))))"
+    "message": "RegularExpression matches are not allowed on tenant GRPCRoutes: a regex the gateway rejects blocks route updates for every tenant. Use Exact."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-grpcroute-no-regex"
+"spec":
+  "policyName": "tenant-grpcroute-no-regex"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-pdb-no-drain-block"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - "policy"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "poddisruptionbudgets"
+  "validations":
+  - "expression": "!(has(object.spec.maxUnavailable) && string(object.spec.maxUnavailable) in ['0', '0%']) && !(has(object.spec.minAvailable) && string(object.spec.minAvailable) == '100%')"
+    "message": "PodDisruptionBudgets in tenant namespaces must allow at least one disruption: maxUnavailable 0/0% or minAvailable 100% blocks node drains."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-pdb-no-drain-block"
+"spec":
+  "policyName": "tenant-pdb-no-drain-block"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-httproute-limits"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - "gateway.networking.k8s.io"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "httproutes"
+  "validations":
+  - "expression": "!has(object.spec.rules) || (object.spec.rules.size() <= 16 && object.spec.rules.all(r, (!has(r.retry) || !has(r.retry.attempts) || r.retry.attempts <= 3) && (!has(r.timeouts) || !has(r.timeouts.request) || duration(r.timeouts.request) > duration('0s') && duration(r.timeouts.request) <= duration('60s')) && (!has(r.timeouts) || !has(r.timeouts.backendRequest) || duration(r.timeouts.backendRequest) > duration('0s') && duration(r.timeouts.backendRequest) <= duration('60s')) && (!has(r.filters) || r.filters.all(f, f.type != 'RequestMirror')) && (!has(r.backendRefs) || r.backendRefs.all(b, (!has(b.filters) || b.filters.all(f, f.type != 'RequestMirror'))))))"
+    "message": "Tenant HTTPRoutes load the shared gateway: at most 16 rules, retry.attempts <= 3, request and backendRequest timeouts above 0s and at most 60s, no RequestMirror filters."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-httproute-limits"
+"spec":
+  "policyName": "tenant-httproute-limits"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-pod-host-users"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - ""
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "pods"
+  "validations":
+  - "expression": "has(object.spec.hostUsers) && object.spec.hostUsers == false"
+    "message": "Pods in tenant namespaces must run in a user namespace (spec.hostUsers: false); Capsule sets it on creation."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-pod-host-users"
+"spec":
+  "policyName": "tenant-pod-host-users"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-pod-ids"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - ""
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "pods"
+      - "pods/ephemeralcontainers"
+  "validations":
+  - "expression": "(!has(object.spec.securityContext) || !has(object.spec.securityContext.runAsUser) || object.spec.securityContext.runAsUser <= 65535) && (!has(object.spec.securityContext) || !has(object.spec.securityContext.runAsGroup) || object.spec.securityContext.runAsGroup <= 65535) && (!has(object.spec.securityContext) || !has(object.spec.securityContext.fsGroup) || object.spec.securityContext.fsGroup <= 65535) && (!has(object.spec.securityContext) || !has(object.spec.securityContext.supplementalGroups) || object.spec.securityContext.supplementalGroups.all(g, g <= 65535)) && (!has(object.spec.containers) || object.spec.containers.all(c, (!has(c.securityContext) || !has(c.securityContext.runAsUser) || c.securityContext.runAsUser <= 65535) && (!has(c.securityContext) || !has(c.securityContext.runAsGroup) || c.securityContext.runAsGroup <= 65535))) && (!has(object.spec.initContainers) || object.spec.initContainers.all(c, (!has(c.securityContext) || !has(c.securityContext.runAsUser) || c.securityContext.runAsUser <= 65535) && (!has(c.securityContext) || !has(c.securityContext.runAsGroup) || c.securityContext.runAsGroup <= 65535))) && (!has(object.spec.ephemeralContainers) || object.spec.ephemeralContainers.all(c, (!has(c.securityContext) || !has(c.securityContext.runAsUser) || c.securityContext.runAsUser <= 65535) && (!has(c.securityContext) || !has(c.securityContext.runAsGroup) || c.securityContext.runAsGroup <= 65535)))"
+    "message": "User and group IDs in tenant pods must be at most 65535: user namespaces map 65536 IDs."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-pod-ids"
+"spec":
+  "policyName": "tenant-pod-ids"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-pvc-access"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - ""
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "persistentvolumeclaims"
+  "validations":
+  - "expression": "(!has(object.spec.accessModes) || !('ReadWriteMany' in object.spec.accessModes)) && (!has(object.spec.volumeMode) || object.spec.volumeMode == 'Filesystem') && (!has(object.spec.volumeName) || (oldObject != null && has(oldObject.spec.volumeName)) || request.userInfo.username == 'system:serviceaccount:kube-system:persistent-volume-binder') && has(object.spec.storageClassName) && object.spec.storageClassName in ['longhorn-replicated', 'longhorn-single', 'longhorn-local']"
+    "message": "Tenant claims must use StorageClass longhorn-replicated, longhorn-single or longhorn-local, without ReadWriteMany, volumeMode Block or spec.volumeName (user namespaces cannot map shared or block volumes)."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-pvc-access"
+"spec":
+  "policyName": "tenant-pvc-access"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-secret-no-sa-token"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - ""
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "secrets"
+  "validations":
+  - "expression": "!has(object.type) || object.type != 'kubernetes.io/service-account-token'"
+    "message": "ServiceAccount token Secrets are not allowed in tenant namespaces: their tokens never expire. Pods get short-lived tokens automatically."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-secret-no-sa-token"
+"spec":
+  "policyName": "tenant-secret-no-sa-token"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-sealedsecret-no-cluster-wide"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - "bitnami.com"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "sealedsecrets"
+  "validations":
+  - "expression": "(!has(object.metadata.annotations) || !('sealedsecrets.bitnami.com/cluster-wide' in object.metadata.annotations)) && (!has(object.spec.template) || !has(object.spec.template.metadata) || !has(object.spec.template.metadata.annotations) || !('sealedsecrets.bitnami.com/cluster-wide' in object.spec.template.metadata.annotations))"
+    "message": "Cluster-wide SealedSecrets are not allowed in tenant namespaces: they unseal in any namespace. Seal for this namespace and name (kubeseal's default strict scope)."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-sealedsecret-no-cluster-wide"
+"spec":
+  "policyName": "tenant-sealedsecret-no-cluster-wide"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "MutatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-pod-egress-bandwidth"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConstraints":
+    "namespaceSelector":
+      "matchExpressions":
+      - "key": "capsule.clastix.io/tenant"
+        "operator": "Exists"
+    "resourceRules":
+    - "apiGroups":
+      - ""
+      "apiVersions":
+      - "v1"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "pods"
+  "mutations":
+  - "applyConfiguration":
+      "expression": "Object{metadata: Object.metadata{annotations: {\"kubernetes.io/egress-bandwidth\": \"200M\"}}}"
+    "patchType": "ApplyConfiguration"
+  "reinvocationPolicy": "Never"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "MutatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-pod-egress-bandwidth"
+"spec":
+  "policyName": "tenant-pod-egress-bandwidth"
+...
+

@@ -1,0 +1,13 @@
+---
+# comment-only document
+---
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: settings
+    data:
+      mode: production
+---
