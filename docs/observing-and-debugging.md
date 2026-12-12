@@ -4,7 +4,7 @@ You have no shell on the platform. You see your apps through the Argo CD web UI 
 
 ## Argo CD
 
-Open `https://argocd.helium.k8s.rpp.gmbh`, sign in with "Customer login" and open an Application.
+On Helium, open `https://argocd.helium.k8s.rpp.gmbh` (see [clusters/helium.md](clusters/helium.md)), sign in with "Customer login" and open an Application.
 
 - **Resource tree.** Every object the Application created, with its health. An object that is not `Healthy` shows why in its details.
 - **Details.** Select a resource for its status, its live manifest and the difference to what is in Git ("Diff").

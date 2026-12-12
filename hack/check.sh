@@ -44,4 +44,13 @@ assert "docs: Helium values live on the cluster page" \
   "$(jq -n --argjson e "$_helium_page" --argjson a "$_app_hits" --argjson k "$_k8s_hits" '$ARGS.named')" \
   '.e and .a > 0 and .k > 0'
 
+# standards profile completeness: rows in the ## Profile table only
+_std_body=$({ awk '/^## Profile/{p=1;next} /^## /{p=0} p' docs/standards.md 2>/dev/null || true; })
+_std_ids=$(echo "$_std_body" | { grep -oP '^\| \K(PLT-[0-9]+|F[0-9]+|PRB|RES|IMG-[0-9]+|SA|SEC-[0-9]+|SC-[0-9]+|OBS-[0-9]+|API-[0-9]+|DB-[0-9]+)(?= \|)' 2>/dev/null || true; } | sort | tr '\n' ',')
+_std_tiers=$(echo "$_std_body" | { grep -oP '^\| \S+ \| .+? \| \K(MUST|SHOULD|COULD|WON'\''T)' 2>/dev/null || true; } | wc -l | tr -d ' ')
+_std_expected="API-1,DB-1,F1,F10,F11,F12,F2,F3,F4,F5,F6,F7,F8,F9,IMG-1,IMG-2,IMG-3,IMG-4,OBS-1,PLT-1,PLT-2,PLT-3,PLT-4,PLT-5,PLT-6,PLT-7,PLT-8,PLT-9,PRB,RES,SA,SC-1,SC-2,SC-3,SC-4,SC-5,SEC-1,SEC-2,SEC-3,SEC-4,SEC-5,SEC-6,SEC-7,SEC-8,"
+assert "standards: all 44 profile items" \
+  "$(jq -n --arg got "$_std_ids" --arg want "$_std_expected" --argjson tiers "$_std_tiers" '$ARGS.named')" \
+  '.got == .want and .tiers == 44'
+
 exit $failed
