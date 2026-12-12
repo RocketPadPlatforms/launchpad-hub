@@ -21,7 +21,7 @@ You need Docker. From the root of your repository:
 docker run --rm -v "$PWD:/work:ro" -w /work ghcr.io/rocketpadplatforms/lp-check:vX.Y.Z .
 ```
 
-Replace `vX.Y.Z` with the latest release of this repository. The repository is mounted read-only: `lp-check` never writes into it. Arguments after the image name are passed to `lp-check`:
+Replace `vX.Y.Z` with the latest release of this repository. The repository is mounted read-only: `lp-check` never writes into it. The image is built for `linux/amd64` only. On Apple silicon Docker runs it through emulation, which is slower; on arm64 CI runners it fails with `exec format error`, so use an x86-64 runner. Arguments after the image name are passed to `lp-check`:
 
 ```
 lp-check [options] PATH...
@@ -40,6 +40,15 @@ lp-check [options] PATH...
 ```
 
 Argo CD Applications in the input are followed: `lp-check` clones their sources, renders them as Argo CD would and checks the result. Objects without a namespace land in the Application's destination namespace, as in Argo CD.
+
+What to pass depends on the repository:
+
+- **App repository or chart**: `.`, the whole repository.
+- **Tenant repository** (Applications plus their manifests, see [Repository layout](deploying-apps.md#repository-layout)): the Applications only, for example `apps/*/application.yaml`. Their manifests are read through the Applications, with the right namespace and Helm values; passing `.` would read them a second time on their own and report every finding twice.
+
+```sh
+docker run --rm -v "$PWD:/work:ro" -w /work ghcr.io/rocketpadplatforms/lp-check:vX.Y.Z apps/*/application.yaml
+```
 
 To check a repository whose Applications point to private repositories, pass a read-only token (see [In GitHub Actions](#in-github-actions)):
 
@@ -65,7 +74,7 @@ domains: [shop.acme.example]
 | `tenant` | Your tenant. |
 | `cluster` | The cluster, default `helium`. |
 | `appDomain` | The cluster's app domain; your apps are `<name>.<tenant>.<app-domain>`. See [clusters/helium.md](clusters/helium.md). |
-| `repo` | The URL of this repository, used for `$values` references in Applications. |
+| `repo` | The URL of this repository, exactly as in your Applications. Sources and `$values` files from this repository are then read from your checkout, so the changes of your pull request are checked. Without `repo`, or when `lp-check` does not run in a Git checkout, they are cloned from the remote at the Application's `targetRevision`, and uncommitted or unmerged changes to them are not checked. |
 | `repos` | Source repositories registered for your tenant, exactly as registered. |
 | `domains` | Custom domains registered for your tenant. |
 
@@ -83,13 +92,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: RocketPadPlatforms/launchpad-hub/lp-check@vX.Y.Z
         with:
-          args: .
+          args: apps/*/application.yaml
           repo-token: ${{ secrets.LAUNCHPAD_REPO_TOKEN }}
 ```
 
+This is a tenant repository; for an app repository or a chart, leave out `args` (default `.`). See [Running it locally](#running-it-locally) for why.
+
 | Input | Meaning |
 |---|---|
-| `args` | Arguments for `lp-check`, split on whitespace (spaces and line breaks); quotes are not interpreted, so a single argument cannot contain a space. Default `.`. |
+| `args` | Arguments for `lp-check`, split on whitespace (spaces and line breaks); quotes are not interpreted, so a single argument cannot contain a space. Words with `*`, `?` or `[` are expanded to the matching files in your repository; a word that matches nothing is passed as it is. Default `.`. |
 | `repo-token` | Optional. A token for the private repositories your Applications use. Create a fine-grained token at GitHub that can only read the contents of those repositories, and store it as a repository secret. |
 | `version` | Optional. The image tag `vX.Y.Z`. Only needed if the action's own path does not show its release tag: when you pin it by commit SHA, or use it from a local checkout. Set it to the release that commit belongs to. Calling the action by its tag from your own composite action needs no `version`. |
 
@@ -106,9 +117,9 @@ The action runs the image `ghcr.io/rocketpadplatforms/lp-check` with the same ta
 One line per finding, then a summary:
 
 ```
-FAIL Deployment/web (acme-web): pod template: violates PodSecurity "restricted:latest": ... [PodSecurity] -> docs/workload-requirements.md
-WARN ResourceQuota (tenant): pods: these inputs alone need about 53, the tenant quota is 50 [quota-estimate] -> docs/limits.md
-lp-check: 1 FAIL, 1 WARN (estimates and limits: docs/lp-check.md)
+FAIL Deployment/web (acme-web): pod template: violates PodSecurity "restricted:latest": ... [PodSecurity] -> https://github.com/RocketPadPlatforms/launchpad-hub/blob/main/docs/workload-requirements.md
+WARN ResourceQuota (tenant): pods: these inputs alone need about 53, the tenant quota is 50 [quota-estimate] -> https://github.com/RocketPadPlatforms/launchpad-hub/blob/main/docs/limits.md
+lp-check: 1 FAIL, 1 WARN (estimates and limits: https://github.com/RocketPadPlatforms/launchpad-hub/blob/main/docs/lp-check.md)
 ```
 
 Each line names the object and its namespace, the problem, the rule in brackets and the page that explains it. The rule is the name of an admission policy, `PodSecurity`, `LimitRange`, `RBAC` (not allowed for tenants), `schema`, or a static rule such as `kinds`, `service-type`, `route-host` or `app-source`.

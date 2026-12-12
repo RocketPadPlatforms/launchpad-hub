@@ -33,7 +33,18 @@ runs:
           echo "::error::lp-check: no release tag to pick the image ('$tag'); use the action @vX.Y.Z or set the version input"
           exit 2
         fi
-        read -rd '' -a argv <<<"$ARGS" || true
-        docker run --rm --read-only --tmpfs /tmp -e LAUNCHPAD_REPO_TOKEN \
+        read -rd '' -a words <<<"$ARGS" || true
+        # glob words become the matching workspace files; a word without a match stays as it is
+        cd "$GITHUB_WORKSPACE"
+        argv=()
+        shopt -s nullglob
+        for w in "${words[@]}"; do
+          matches=()
+          # words hold no whitespace, so the unquoted $w only expands the glob
+          [[ $w != *[*?[]* ]] || matches=($w)
+          if [ ${#matches[@]} -gt 0 ]; then argv+=("${matches[@]}"); else argv+=("$w"); fi
+        done
+        shopt -u nullglob
+        docker run --rm --pull missing --read-only --tmpfs /tmp -e LAUNCHPAD_REPO_TOKEN \
           -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
           "ghcr.io/rocketpadplatforms/lp-check:$tag" "${argv[@]}"

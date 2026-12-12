@@ -31,3 +31,10 @@ jobs:
           docker run --rm --read-only --tmpfs /tmp --network none
           -v "$PWD/lp-check/fixtures/good:/work:ro" -w /work lp-check:dev
           --tenant acme --app-domain helium.app.rpp.gmbh web.yaml
+      - name: Tag the image for the action
+        run: docker tag lp-check:dev ghcr.io/rocketpadplatforms/lp-check:v0.0.0
+      - name: Action
+        uses: ./lp-check
+        with:
+          version: v0.0.0
+          args: --tenant acme --app-domain helium.app.rpp.gmbh lp-check/fixtures/good/web*.yaml
