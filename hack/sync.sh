@@ -20,16 +20,18 @@ copy_docs() {
 }
 
 # copy_tree SRC DEST
-# Copies SRC/* into DEST/, prepending the marker to *.md files.
+# Copies SRC/* into DEST/ at any depth, prepending the marker to every *.md file.
 copy_tree() {
   local src="$1" dest="$2"
-  mkdir -p "$dest"
-  find "$src" -maxdepth 1 -mindepth 1 | while IFS= read -r f; do
-    base=$(basename "$f")
-    dst="$dest/$base"
-    if [ -f "$f" ]; then
-      case "$base" in
-        *.md|*.yaml|*.yml|*.sh|*.txt)
+  find "$src" -mindepth 1 | while IFS= read -r f; do
+    rel="${f#"$src"/}"
+    dst="$dest/$rel"
+    if [ -d "$f" ]; then
+      mkdir -p "$dst"
+    elif [ -f "$f" ]; then
+      mkdir -p "$(dirname "$dst")"
+      case "$f" in
+        *.md)
           printf '%s\n\n' "$MARKER" > "$dst"
           cat "$f" >> "$dst"
           ;;
@@ -37,9 +39,6 @@ copy_tree() {
           cp "$f" "$dst"
           ;;
       esac
-    elif [ -d "$f" ]; then
-      mkdir -p "$dst"
-      cp -a "$f/." "$dst/"
     fi
   done
 }

@@ -88,21 +88,23 @@ assert "starters: no forbidden template functions" \
 
 # --- skills assertions ---
 
-# "skills: in sync" — sync.sh must exist and running it must produce no diff
+# "skills: in sync" — sync.sh must exist, must exit 0, and produce no diff
 _sync_exists=$([ -f hack/sync.sh ] && echo true || echo false)
+_sync_ok=false
+_sync_diff_count=0
 _sync_tmp=$(mktemp -d)
 if [ -f hack/sync.sh ]; then
   cp -a . "$_sync_tmp/repo"
-  ( cd "$_sync_tmp/repo" && bash hack/sync.sh ) >/dev/null 2>&1 || true
-  _sync_diff_count=$(diff -rq \
-    --exclude='.git' "$_sync_tmp/repo/skills" skills 2>/dev/null | grep -c . || true)
-else
-  _sync_diff_count=0
+  if ( cd "$_sync_tmp/repo" && bash hack/sync.sh ) >/dev/null 2>&1; then
+    _sync_ok=true
+    _sync_diff_count=$(diff -rq \
+      --exclude='.git' "$_sync_tmp/repo/skills" skills 2>/dev/null | grep -c . || true)
+  fi
 fi
 rm -rf "$_sync_tmp"
 assert "skills: in sync" \
-  "$(jq -n --argjson e "$_sync_exists" --argjson d "$_sync_diff_count" '$ARGS.named')" \
-  '.e and .d == 0'
+  "$(jq -n --argjson e "$_sync_exists" --argjson ok "$_sync_ok" --argjson d "$_sync_diff_count" '$ARGS.named')" \
+  '.e and .ok and .d == 0'
 
 # "skills: frontmatter" — name == folder and description <= 1024 chars
 _fm_bad=0
@@ -110,7 +112,8 @@ for _sk in skills/*/SKILL.md; do
   [ -f "$_sk" ] || continue
   _folder=$(basename "$(dirname "$_sk")")
   _name=$(sed -n '/^---$/,/^---$/{/^name: /s/^name: //p}' "$_sk" | head -1)
-  _desc_len=$(sed -n '/^---$/,/^---$/{/^description: /s/^description: //p}' "$_sk" | head -1 | wc -c | tr -d ' ')
+  _desc=$(sed -n '/^---$/,/^---$/{/^description: /s/^description: //p}' "$_sk" | head -1)
+  _desc_len=${#_desc}
   [ "$_name" = "$_folder" ] || { _fm_bad=$((_fm_bad+1)); }
   [ "$_desc_len" -le 1024 ] || { _fm_bad=$((_fm_bad+1)); }
 done
