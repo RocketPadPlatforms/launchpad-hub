@@ -35,5 +35,9 @@ tcase chart_lookup            0 "[lookup]"          -- fixtures/charts/lookup
 tcase chart_with_values       0 "0 FAIL"            -- fixtures/charts/ok --values fixtures/charts/ok-values.yaml
 tcase quota_estimate          0 "[quota-estimate]"  -- fixtures/bad/too-big.yaml
 tcase odd_yaml_inputs         0 "0 FAIL"            -- fixtures/odd
+tcase bad_yaml_tool_error     2 "cannot parse YAML" -- fixtures/broken/bad-yaml.yaml
+tcase empty_input             2 "no Kubernetes objects" -- fixtures/odd/empty.yaml
+tcase sidecar_sum             0 "limits.cpu: these inputs alone need about 4.8" -- fixtures/bad/sidecar.yaml
+tcase bare_pod_counted_once   0 "0 FAIL, 0 WARN"    -- fixtures/good/bare-pod.yaml
 
 exit $failed

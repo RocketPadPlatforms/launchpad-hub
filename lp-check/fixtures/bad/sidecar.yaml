@@ -1,0 +1,29 @@
+# 4 replicas x (600m container + 600m native sidecar) = 4.8 CPUs, above the 4 CPU quota
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sidecar
+  namespace: acme-web
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: sidecar
+  template:
+    metadata:
+      labels:
+        app: sidecar
+    spec:
+      initContainers:
+        - name: proxy
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          restartPolicy: Always
+          resources:
+            requests: {cpu: 600m, memory: 128Mi}
+            limits: {cpu: 600m, memory: 128Mi}
+      containers:
+        - name: app
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          resources:
+            requests: {cpu: 600m, memory: 128Mi}
+            limits: {cpu: 600m, memory: 128Mi}
