@@ -1,0 +1,7 @@
+{{- $existing := lookup "v1" "ConfigMap" .Release.Namespace .Release.Name }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+data:
+  found: {{ empty $existing | ternary "no" "yes" | quote }}

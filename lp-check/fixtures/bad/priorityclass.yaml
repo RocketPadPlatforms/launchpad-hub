@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report
+  namespace: acme-web
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          priorityClassName: system-cluster-critical
+          restartPolicy: OnFailure
+          containers:
+            - name: report
+              image: busybox:1.37
+              resources:
+                limits: {cpu: 100m, memory: 64Mi}
+                requests: {cpu: 100m, memory: 64Mi}

@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# lp-check: checks app manifests and charts against the rules of a Launchpad cluster.
+# Usage and exit codes: docs/lp-check.md
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+# shellcheck source=render.sh
+. "$here/render.sh"
+# shellcheck source=static.sh
+. "$here/static.sh"
+policies=${LP_CHECK_POLICIES:-$here/../policies}
+
+usage() {
+  cat >&2 <<'EOF'
+usage: lp-check [options] PATH...
+  --config FILE  --tenant NAME  --cluster NAME  --app-domain DOMAIN
+  --domain HOST (repeatable)  --repo URL (repeatable)  --namespace NS
+  --values FILE (repeatable)  --self-repo URL
+EOF
+  exit 2
+}
+
+config="" tenant="" cluster="" app_domain="" namespace="" self_repo="" no_apiserver=false
+domains=() repos=() values=() paths=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --config | --tenant | --cluster | --app-domain | --domain | --repo | --namespace | --values | --self-repo)
+      [ $# -ge 2 ] || lp_die "$1 needs a value"
+      case $1 in
+        --config) config=$2 ;;
+        --tenant) tenant=$2 ;;
+        --cluster) cluster=$2 ;;
+        --app-domain) app_domain=$2 ;;
+        --domain) domains+=("$2") ;;
+        --repo) repos+=("$2") ;;
+        --namespace) namespace=$2 ;;
+        --values) values+=("$2") ;;
+        --self-repo) self_repo=$2 ;;
+      esac
+      shift 2 ;;
+    --no-apiserver) no_apiserver=true; shift ;; # hidden, for tests
+    -h | --help) usage ;;
+    --) shift; paths+=("$@"); break ;;
+    -*) echo "lp-check: unknown option $1" >&2; usage ;;
+    *) paths+=("$1"); shift ;;
+  esac
+done
+[ ${#paths[@]} -gt 0 ] || usage
+[ -n "$config" ] || { [ -f launchpad.yaml ] && config=launchpad.yaml; } || true
+
+file_json='{}'
+if [ -n "$config" ]; then
+  file_json=$(yq -o=json -I=0 '. // {}' "$config") || lp_die "cannot read $config"
+fi
+for v in "${values[@]}"; do [ -f "$v" ] || lp_die "no such values file: $v"; done
+
+arr() { jq -nc '$ARGS.positional' --args "$@"; }
+CONFIG_JSON=$(jq -nc --argjson f "$file_json" --arg tenant "$tenant" --arg cluster "$cluster" \
+  --arg appDomain "$app_domain" --arg namespace "$namespace" --arg selfRepo "$self_repo" \
+  --argjson domains "$(arr "${domains[@]}")" --argjson repos "$(arr "${repos[@]}")" \
+  --argjson values "$(arr "${values[@]}")" '
+  def pick($flag; $key; $def): if $flag != "" then $flag else ($f[$key] // $def) end;
+  def picka($flag; $key): if $flag != [] then $flag else ($f[$key] // []) end;
+  if ($f | type) != "object" then error("config is not a mapping") else . end
+  | {tenant: pick($tenant; "tenant"; ""), cluster: pick($cluster; "cluster"; "helium"),
+     appDomain: pick($appDomain; "appDomain"; ""), repo: ($f.repo // ""),
+     repos: picka($repos; "repos"), domains: picka($domains; "domains"), values: $values}
+  | .namespace = (if $namespace != "" then $namespace else "\(.tenant)-lpcheck" end)
+  | .selfRepo = (if $selfRepo != "" then $selfRepo else .repo end)
+  | if ([.tenant, .cluster, .appDomain, .repo, .namespace, .selfRepo] | all(type == "string"))
+       and ([.repos, .domains] | all(type == "array" and all(.[]; type == "string")))
+    then . else error("config values have the wrong type") end') || lp_die "invalid configuration"
+
+dns_label='^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+for k in tenant cluster namespace; do
+  v=$(jq -r ".$k" <<<"$CONFIG_JSON")
+  [[ $v =~ $dns_label ]] || lp_die "invalid or missing $k: '$v' (--$k or $k in launchpad.yaml)"
+done
+rules_file="$policies/$(jq -r .cluster <<<"$CONFIG_JSON")/tenant-rules.json"
+rules=$(jq -c . "$rules_file") || lp_die "no rules for this cluster: $rules_file"
+
+LP_FINDINGS=$(mktemp)
+trap 'rm -f "$LP_FINDINGS"' EXIT
+objects=$(render_inputs "${paths[@]}") || exit 2
+static_checks "$objects" "$rules" "$CONFIG_JSON" >>"$LP_FINDINGS" || lp_die "static checks failed"
+
+"$no_apiserver" || lp_die "apiserver phase not implemented"
+
+jq -r '"\(.level) \(.object)\(if .namespace != "" then " (\(.namespace))" else "" end): \(.message) [\(.source)] -> docs/\(.doc)"' "$LP_FINDINGS"
+fails=$(jq -s 'map(select(.level != "WARN")) | length' "$LP_FINDINGS")
+warns=$(jq -s 'map(select(.level == "WARN")) | length' "$LP_FINDINGS")
+echo "lp-check: $fails FAIL, $warns WARN (estimates and limits: docs/lp-check.md)"
+[ "$fails" -eq 0 ]

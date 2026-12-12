@@ -53,4 +53,15 @@ assert "standards: all 44 profile items" \
   "$(jq -n --arg got "$_std_ids" --arg want "$_std_expected" --argjson tiers "$_std_tiers" '$ARGS.named')" \
   '.got == .want and .tiers == 44'
 
+# --- policies ---
+_pol_rules=$(jq -c . policies/helium/tenant-rules.json 2>/dev/null || echo null)
+_pol_docs=$({ yq -o=json -I=0 '.' policies/helium/policies.yaml 2>/dev/null || echo '"unparsable"'; } \
+  | jq -s 'map(select(. != null)) | if all(type == "object") then length else 0 end' 2>/dev/null || echo 0)
+assert "policies: helium export present" \
+  "$(jq -n --argjson rules "$_pol_rules" --argjson docs "$_pol_docs" '$ARGS.named')" \
+  '.docs > 0 and (.rules | type == "object") and (["project", "applicationNamespace", "destination",
+    "namespaceResourceBlacklist", "clusterResourceWhitelist", "namespaceLabels", "limitRange", "quota",
+    "maxApplications", "priorityClasses", "storageClasses", "serviceOptions", "tenantAdminRules"]
+    - (.rules | keys) == [])'
+
 exit $failed

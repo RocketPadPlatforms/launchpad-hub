@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: big
+  namespace: acme-web
+spec:
+  replicas: 20
+  selector:
+    matchLabels:
+      app: big
+  template:
+    metadata:
+      labels:
+        app: big
+    spec:
+      containers:
+        - name: big
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          resources:
+            requests: {cpu: 100m, memory: 1Gi}
+            limits: {cpu: 100m, memory: 1Gi}

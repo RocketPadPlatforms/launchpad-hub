@@ -1,0 +1,577 @@
+{
+  "applicationNamespace": "tenants-<tenant>",
+  "clusterResourceWhitelist": [
+    {
+      "group": "",
+      "kind": "Namespace"
+    }
+  ],
+  "destination": {
+    "namespace": "<tenant>-*",
+    "server": "https://kubernetes.default.svc"
+  },
+  "limitRange": {
+    "limits": [
+      {
+        "default": {
+          "cpu": "500m",
+          "ephemeral-storage": "1Gi",
+          "memory": "512Mi"
+        },
+        "defaultRequest": {
+          "cpu": "100m",
+          "ephemeral-storage": "100Mi",
+          "memory": "512Mi"
+        },
+        "maxLimitRequestRatio": {
+          "memory": "1"
+        },
+        "type": "Container"
+      }
+    ]
+  },
+  "maxApplications": "20",
+  "namespaceLabels": {
+    "pod-security.kubernetes.io/enforce": "restricted",
+    "pod-security.kubernetes.io/warn": "restricted"
+  },
+  "namespaceResourceBlacklist": [
+    {
+      "group": "",
+      "kind": "ResourceQuota"
+    },
+    {
+      "group": "",
+      "kind": "LimitRange"
+    },
+    {
+      "group": "networking.k8s.io",
+      "kind": "NetworkPolicy"
+    },
+    {
+      "group": "networking.k8s.io",
+      "kind": "Ingress"
+    },
+    {
+      "group": "",
+      "kind": "Endpoints"
+    },
+    {
+      "group": "discovery.k8s.io",
+      "kind": "EndpointSlice"
+    },
+    {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway"
+    },
+    {
+      "group": "gateway.networking.k8s.io",
+      "kind": "ListenerSet"
+    },
+    {
+      "group": "gateway.networking.k8s.io",
+      "kind": "ReferenceGrant"
+    },
+    {
+      "group": "gateway.networking.x-k8s.io",
+      "kind": "*"
+    }
+  ],
+  "priorityClasses": {
+    "allowed": [
+      "tenant"
+    ],
+    "default": "tenant"
+  },
+  "project": "<tenant>",
+  "quota": {
+    "configmaps": "200",
+    "count/clusters.postgresql.cnpg.io": "5",
+    "count/cronjobs.batch": "30",
+    "count/httproutes.gateway.networking.k8s.io": "30",
+    "count/jobs.batch": "100",
+    "limits.cpu": "4",
+    "limits.ephemeral-storage": "20Gi",
+    "limits.memory": "8Gi",
+    "longhorn-replicated.storageclass.storage.k8s.io/requests.storage": "50Gi",
+    "persistentvolumeclaims": "30",
+    "pods": "50",
+    "requests.ephemeral-storage": "10Gi",
+    "requests.storage": "100Gi",
+    "secrets": "200",
+    "services": "50"
+  },
+  "serviceOptions": {
+    "allowedServices": {
+      "externalName": false,
+      "loadBalancer": false,
+      "nodePort": false
+    },
+    "externalIPs": {
+      "allowed": [
+
+      ]
+    }
+  },
+  "storageClasses": {
+    "allowed": [
+      "longhorn-replicated",
+      "longhorn-single",
+      "longhorn-local"
+    ],
+    "default": "longhorn-replicated"
+  },
+  "tenantAdminRules": [
+    {
+      "apiGroups": [
+        ""
+      ],
+      "resources": [
+        "namespaces",
+        "configmaps",
+        "services",
+        "endpoints",
+        "pods",
+        "persistentvolumeclaims",
+        "serviceaccounts",
+        "events",
+        "limitranges",
+        "resourcequotas",
+        "replicationcontrollers"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "apps"
+      ],
+      "resources": [
+        "deployments",
+        "statefulsets",
+        "daemonsets",
+        "replicasets",
+        "controllerrevisions"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "batch"
+      ],
+      "resources": [
+        "jobs",
+        "cronjobs"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "autoscaling"
+      ],
+      "resources": [
+        "horizontalpodautoscalers"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "policy"
+      ],
+      "resources": [
+        "poddisruptionbudgets"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "networking.k8s.io"
+      ],
+      "resources": [
+        "networkpolicies",
+        "ingresses"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "rbac.authorization.k8s.io"
+      ],
+      "resources": [
+        "roles",
+        "rolebindings"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "gateway.networking.k8s.io"
+      ],
+      "resources": [
+        "httproutes",
+        "grpcroutes",
+        "tlsroutes"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "discovery.k8s.io"
+      ],
+      "resources": [
+        "endpointslices"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "monitoring.coreos.com"
+      ],
+      "resources": [
+        "servicemonitors",
+        "podmonitors",
+        "prometheusrules"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "postgresql.cnpg.io"
+      ],
+      "resources": [
+        "clusters",
+        "backups",
+        "scheduledbackups",
+        "poolers",
+        "databases",
+        "databaseroles",
+        "imagecatalogs",
+        "publications",
+        "subscriptions"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "barmancloud.cnpg.io"
+      ],
+      "resources": [
+        "objectstores"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "bitnami.com"
+      ],
+      "resources": [
+        "sealedsecrets"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        ""
+      ],
+      "resources": [
+        "secrets",
+        "pods/log"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "coordination.k8s.io"
+      ],
+      "resources": [
+        "leases"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        "apps"
+      ],
+      "resources": [
+        "deployments/scale",
+        "statefulsets/scale",
+        "replicasets/scale"
+      ],
+      "verbs": [
+        "get",
+        "list",
+        "watch"
+      ]
+    },
+    {
+      "apiGroups": [
+        ""
+      ],
+      "resources": [
+        "configmaps",
+        "secrets",
+        "services",
+        "serviceaccounts",
+        "persistentvolumeclaims",
+        "pods",
+        "replicationcontrollers"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "apps"
+      ],
+      "resources": [
+        "deployments",
+        "statefulsets",
+        "daemonsets",
+        "replicasets",
+        "deployments/scale",
+        "statefulsets/scale",
+        "replicasets/scale"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "batch"
+      ],
+      "resources": [
+        "jobs",
+        "cronjobs"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "autoscaling"
+      ],
+      "resources": [
+        "horizontalpodautoscalers"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "policy"
+      ],
+      "resources": [
+        "poddisruptionbudgets"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "coordination.k8s.io"
+      ],
+      "resources": [
+        "leases"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "rbac.authorization.k8s.io"
+      ],
+      "resources": [
+        "roles",
+        "rolebindings"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "gateway.networking.k8s.io"
+      ],
+      "resources": [
+        "httproutes"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "postgresql.cnpg.io"
+      ],
+      "resources": [
+        "clusters",
+        "backups",
+        "scheduledbackups",
+        "poolers",
+        "databases",
+        "databaseroles",
+        "imagecatalogs",
+        "publications",
+        "subscriptions"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "barmancloud.cnpg.io"
+      ],
+      "resources": [
+        "objectstores"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "bitnami.com"
+      ],
+      "resources": [
+        "sealedsecrets"
+      ],
+      "verbs": [
+        "create",
+        "update",
+        "patch",
+        "delete",
+        "deletecollection"
+      ]
+    },
+    {
+      "apiGroups": [
+        "",
+        "events.k8s.io"
+      ],
+      "resources": [
+        "events"
+      ],
+      "verbs": [
+        "create",
+        "patch"
+      ]
+    },
+    {
+      "apiGroups": [
+        ""
+      ],
+      "resources": [
+        "pods/eviction"
+      ],
+      "verbs": [
+        "create"
+      ]
+    }
+  ]
+}
