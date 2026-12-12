@@ -8,7 +8,10 @@ out=${LP_CHECK_CRDS:-$here/crds}
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 mkdir -p "$out"
+declare -A seen=()
 while read -r url sum; do
+  [ -z "${seen[${url##*/}]:-}" ] || { echo "fetch-crds: $url and ${seen[${url##*/}]} both write ${url##*/}" >&2; exit 1; }
+  seen[${url##*/}]=$url
   curl -fsSL --retry 3 -o "$tmp" "$url"
   echo "$sum  $tmp" | sha256sum -c --quiet - || { echo "fetch-crds: sha256 mismatch for $url" >&2; exit 1; }
   yq 'select(.kind == "CustomResourceDefinition")' "$tmp" >"$out/${url##*/}"
