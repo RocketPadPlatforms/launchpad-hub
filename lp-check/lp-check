@@ -7,6 +7,8 @@ here=$(dirname "$(realpath "$0")")
 . "$here/render.sh"
 # shellcheck source=static.sh
 . "$here/static.sh"
+# shellcheck source=apiserver.sh
+. "$here/apiserver.sh"
 policies=${LP_CHECK_POLICIES:-$here/../policies}
 
 usage() {
@@ -79,11 +81,13 @@ rules_file="$policies/$(jq -r .cluster <<<"$CONFIG_JSON")/tenant-rules.json"
 rules=$(jq -c . "$rules_file") || lp_die "no rules for this cluster: $rules_file"
 
 LP_FINDINGS=$(mktemp)
-trap 'rm -f "$LP_FINDINGS"' EXIT
+trap 'lp_api_stop; rm -f "$LP_FINDINGS"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 objects=$(render_inputs "${paths[@]}") || exit 2
 static_checks "$objects" "$rules" "$CONFIG_JSON" >>"$LP_FINDINGS" || lp_die "static checks failed"
 
-"$no_apiserver" || lp_die "apiserver phase not implemented"
+"$no_apiserver" || apiserver_checks "$objects" "$rules" "$CONFIG_JSON" >>"$LP_FINDINGS" || exit 2
 
 jq -r '"\(.level) \(.object)\(if .namespace != "" then " (\(.namespace))" else "" end): \(.message) [\(.source)] -> docs/\(.doc)"' "$LP_FINDINGS" || lp_die "cannot print findings"
 fails=$(jq -s 'map(select(.level != "WARN")) | length' "$LP_FINDINGS")

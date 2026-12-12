@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
-# lp-check regression tests (static phase). Needs helm, yq, jq on PATH.
+# lp-check regression tests. Needs helm, yq, jq, kubectl, kube-apiserver, etcd, openssl on PATH
+# and the CRDs from fetch-crds.sh.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 2
 failed=0
+keys=$(mktemp -d)
+TMPDIR=$(mktemp -d)
+export TMPDIR
+trap 'rm -rf "$TMPDIR" "$keys"' EXIT
 
-# tcase NAME EXPECTED_EXIT EXPECTED_SUBSTRING -- LPCHECK_ARGS...
+result() { # result NAME OK DETAILS
+  if [ "$2" = true ]; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     /' <<<"$3"; failed=1; fi
+}
+
+# tcase NAME EXPECTED_EXIT EXPECTED_SUBSTRING -- LPCHECK_ARGS...  (static phase only)
+# acase: the same with the apiserver phase
 # ("case" is a bash keyword, hence the name)
-tcase() {
-  local name=$1 want_exit=$2 want=$3 out rc
-  shift 4
-  out=$(./lp-check --no-apiserver --tenant acme --app-domain helium.app.rpp.gmbh \
+_case() {
+  local mode=$1 name=$2 want_exit=$3 want=$4 out rc ok=false
+  shift 5
+  out=$(./lp-check ${mode:+"$mode"} --tenant acme --app-domain helium.app.rpp.gmbh \
     --domain shop.acme.example "$@" 2>&1)
   rc=$?
-  if [ "$rc" = "$want_exit" ] && grep -qF -- "$want" <<<"$out"; then
-    echo "ok   $name"
-  else
-    echo "FAIL $name (exit $rc, want $want_exit and \"$want\")"
-    sed 's/^/     /' <<<"$out"
-    failed=1
-  fi
+  [ "$rc" = "$want_exit" ] && grep -qF -- "$want" <<<"$out" && ok=true
+  result "$name" "$ok" "exit $rc, want $want_exit and \"$want\""$'\n'"$out"
 }
+tcase() { _case --no-apiserver "$@"; }
+acase() { _case "" "$@"; }
 
 tcase good_web                0 "0 FAIL"            -- fixtures/good/web.yaml
 tcase blacklisted_kind        1 "[kinds]"           -- fixtures/bad/networkpolicy.yaml
@@ -39,5 +46,46 @@ tcase bad_yaml_tool_error     2 "cannot parse YAML" -- fixtures/broken/bad-yaml.
 tcase empty_input             2 "no Kubernetes objects" -- fixtures/odd/empty.yaml
 tcase sidecar_sum             0 "limits.cpu: these inputs alone need about 4.8" -- fixtures/bad/sidecar.yaml
 tcase bare_pod_counted_once   0 "0 FAIL, 0 WARN"    -- fixtures/good/bare-pod.yaml
+
+acase good_web_apiserver      0 "0 FAIL"                      -- fixtures/good/web.yaml
+acase pss_template            1 "[PodSecurity]"               -- fixtures/bad/privilege-escalation.yaml
+acase memory_ratio            1 "[LimitRange]"                -- fixtures/bad/memory-ratio.yaml
+acase uid_range               1 "[tenant-pod-"                -- fixtures/bad/uid.yaml
+acase pdb_no_drain            1 "[tenant-pdb-no-drain-block]" -- fixtures/bad/pdb.yaml
+acase pvc_rwx                 1 "[tenant-pvc-access]"         -- fixtures/bad/pvc-rwx.yaml
+acase route_regex             1 "[tenant-httproute-no-regex]" -- fixtures/bad/route-regex.yaml
+acase sealedsecret_cluster    1 "[tenant-"                    -- fixtures/bad/sealedsecret-cluster-wide.yaml
+acase clusterrole_rbac        1 "[RBAC]"                      -- fixtures/bad/clusterrole.yaml
+acase crd_schema              1 "[schema]"                    -- fixtures/bad/cnpg-typo.yaml
+acase unknown_kind            1 "[kinds]"                     -- fixtures/bad/unknown-kind.yaml
+acase namespace_defaulting    0 "0 FAIL"                      -- fixtures/good/no-namespace.yaml --namespace acme-web
+
+# no_stray_processes: nothing survives the runs above, nor a SIGTERM mid-run
+stray() { pgrep -fa "kube-apiserver --etcd-servers http://127.0.0.1:[0-9]+ --cert-dir $TMPDIR/|etcd --data-dir $TMPDIR/"; }
+leftover=$(stray)
+./lp-check --tenant acme fixtures/good/web.yaml >/dev/null 2>&1 &
+pid=$!
+started=""
+for _ in $(seq 120); do started=$(stray | grep kube-apiserver) && break; sleep 0.5; done
+kill -TERM "$pid"
+wait "$pid"
+after=$(stray)
+ok=false
+[ -z "$leftover" ] && [ -n "$started" ] && [ -z "$after" ] && [ -z "$(ls -A "$TMPDIR")" ] && ok=true
+result no_stray_processes "$ok" "before: ${leftover:-none}; apiserver seen: ${started:+yes}; after: ${after:-none}; left in TMPDIR: $(ls -A "$TMPDIR")"
+
+# apiserver_fail: the secure port is already taken
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=lp-check -days 1 \
+  -keyout "$keys/key" -out "$keys/crt" 2>/dev/null
+port=$((20000 + RANDOM % 40000))
+openssl s_server -www -accept "127.0.0.1:$port" -cert "$keys/crt" -key "$keys/key" >/dev/null 2>&1 </dev/null &
+holder=$!
+for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break; sleep 0.2; done
+export LP_CHECK_APISERVER_PORT=$port
+acase apiserver_fail          2 "apiserver"                   -- fixtures/good/web.yaml
+unset LP_CHECK_APISERVER_PORT
+kill "$holder"
+wait "$holder" 2>/dev/null
+[ -z "$(stray)" ] || result apiserver_fail_cleanup false "$(stray)"
 
 exit $failed

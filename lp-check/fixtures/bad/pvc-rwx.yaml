@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shared
+  namespace: acme-web
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: longhorn-replicated
+  resources:
+    requests:
+      storage: 1Gi

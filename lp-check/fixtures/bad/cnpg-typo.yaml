@@ -1,0 +1,9 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: db
+  namespace: acme-web
+spec:
+  instance: 2
+  storage:
+    size: 1Gi
