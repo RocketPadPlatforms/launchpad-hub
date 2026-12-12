@@ -14,3 +14,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash hack/check.sh
+
+  lp-check:
+    name: lp-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build -t lp-check:dev -f lp-check/Dockerfile .
+      - name: Test suite
+        run: docker run --rm --entrypoint /opt/lp-check/test.sh -v "$PWD/lp-check/fixtures:/opt/lp-check/fixtures:ro" lp-check:dev
+      - name: Read-only, offline run
+        run: >-
+          docker run --rm --read-only --tmpfs /tmp --network none
+          -v "$PWD/lp-check/fixtures/good:/work:ro" -w /work lp-check:dev
+          --tenant acme --app-domain helium.app.rpp.gmbh web.yaml

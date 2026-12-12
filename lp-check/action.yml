@@ -1,0 +1,35 @@
+name: lp-check
+description: Check app manifests and charts against the rules of a Launchpad cluster
+inputs:
+  args:
+    description: lp-check arguments, split on whitespace (see docs/lp-check.md)
+    required: false
+    default: .
+  repo-token:
+    description: Read-only token for private app repositories referenced by Applications
+    required: false
+    default: ""
+  version:
+    description: Image tag (vX.Y.Z); needed only when the action is not referenced by its release tag, e.g. pinned by commit SHA
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: lp-check
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        VERSION: ${{ inputs.version }}
+        ARGS: ${{ inputs.args }}
+        LAUNCHPAD_REPO_TOKEN: ${{ inputs.repo-token }}
+      run: |
+        tag=${VERSION:-$ACTION_REF}
+        if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::lp-check: no release tag to pick the image ('$tag'); use the action @vX.Y.Z or set the version input"
+          exit 2
+        fi
+        read -ra argv <<<"$ARGS"
+        docker run --rm --read-only --tmpfs /tmp -e LAUNCHPAD_REPO_TOKEN \
+          -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+          "ghcr.io/rocketpadplatforms/lp-check:$tag" "${argv[@]}"
