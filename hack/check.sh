@@ -86,4 +86,59 @@ _starter_forbidden=$({ grep -rh --include='*.yaml' --include='*.tpl' '' starters
 assert "starters: no forbidden template functions" \
   "$_starter_forbidden" '. == 0'
 
+# --- skills assertions ---
+
+# "skills: in sync" — sync.sh must exist and running it must produce no diff
+_sync_exists=$([ -f hack/sync.sh ] && echo true || echo false)
+_sync_tmp=$(mktemp -d)
+if [ -f hack/sync.sh ]; then
+  cp -a . "$_sync_tmp/repo"
+  ( cd "$_sync_tmp/repo" && bash hack/sync.sh ) >/dev/null 2>&1 || true
+  _sync_diff_count=$(diff -rq \
+    --exclude='.git' "$_sync_tmp/repo/skills" skills 2>/dev/null | grep -c . || true)
+else
+  _sync_diff_count=0
+fi
+rm -rf "$_sync_tmp"
+assert "skills: in sync" \
+  "$(jq -n --argjson e "$_sync_exists" --argjson d "$_sync_diff_count" '$ARGS.named')" \
+  '.e and .d == 0'
+
+# "skills: frontmatter" — name == folder and description <= 1024 chars
+_fm_bad=0
+for _sk in skills/*/SKILL.md; do
+  [ -f "$_sk" ] || continue
+  _folder=$(basename "$(dirname "$_sk")")
+  _name=$(sed -n '/^---$/,/^---$/{/^name: /s/^name: //p}' "$_sk" | head -1)
+  _desc_len=$(sed -n '/^---$/,/^---$/{/^description: /s/^description: //p}' "$_sk" | head -1 | wc -c | tr -d ' ')
+  [ "$_name" = "$_folder" ] || { _fm_bad=$((_fm_bad+1)); }
+  [ "$_desc_len" -le 1024 ] || { _fm_bad=$((_fm_bad+1)); }
+done
+assert "skills: frontmatter" "$_fm_bad" '. == 0'
+
+# "skills: no cluster tools or secret handling"
+# scans SKILL.md and checks/ files only (references/ excluded)
+# excludes the common-rules block between its markers from the scan
+_tool_hits=0
+for _sk_dir in skills/*/; do
+  [ -d "$_sk_dir" ] || continue
+  for _f in "$_sk_dir"SKILL.md "$_sk_dir"checks/**; do
+    [ -f "$_f" ] || continue
+    # strip common-rules block before scanning
+    _stripped=$(sed '/<!-- common-rules:begin -->/,/<!-- common-rules:end -->/d' "$_f")
+    _hits=$(echo "$_stripped" | grep -cwE '(kubectl|exec|port-forward|kubeconfig)' || true)
+    _tool_hits=$((_tool_hits + _hits))
+  done
+done
+assert "skills: no cluster tools or secret handling" "$_tool_hits" '. == 0'
+
+# "skills: common rules present" — every SKILL.md has both markers
+_cr_bad=0
+for _sk in skills/*/SKILL.md; do
+  [ -f "$_sk" ] || continue
+  grep -q '<!-- common-rules:begin -->' "$_sk" || { _cr_bad=$((_cr_bad+1)); continue; }
+  grep -q '<!-- common-rules:end -->' "$_sk"   || { _cr_bad=$((_cr_bad+1)); }
+done
+assert "skills: common rules present" "$_cr_bad" '. == 0'
+
 exit $failed
