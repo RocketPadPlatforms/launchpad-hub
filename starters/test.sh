@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Starter integration tests. Needs helm, jq, and either LP_CHECK set or lp-check on PATH.
+# Starter integration tests. Needs helm, jq, and lp-check/lp-check (default) or LP_CHECK_IMAGE.
 # Usage: starters/test.sh
-# LP_CHECK: command to run lp-check (e.g. "docker run --rm -i lp-check:dev"); defaults to lp-check/lp-check.
+# LP_CHECK_IMAGE: docker image name; when set, each lp-check call runs in a container with
+#   --read-only --tmpfs /tmp, mounting only the rendered file's directory read-only.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
@@ -10,12 +11,28 @@ result() { # result NAME OK DETAILS
   if [ "$2" = true ]; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     /' <<<"$3"; failed=1; fi
 }
 
+# _lp_check FILE LP_ARGS...: run lp-check on FILE, using docker when LP_CHECK_IMAGE is set.
+# The directory holding FILE is mounted read-only at the same path; file must be readable by
+# the container user (uid 65532), so the caller must chmod the dir/file accordingly.
+_lp_check() {
+  local file=$1; shift
+  if [ -n "${LP_CHECK_IMAGE:-}" ]; then
+    local dir
+    dir=$(dirname "$(realpath "$file")")
+    docker run --rm --read-only --tmpfs /tmp \
+      -v "$dir:$dir:ro" \
+      "$LP_CHECK_IMAGE" "$@" "$file"
+  else
+    "$PWD/lp-check/lp-check" "$@" "$file"
+  fi
+}
+
 # scase NAME STARTER EXPECTED_EXIT EXPECTED_SUBSTRING [--set k=v ...]
 # Creates a chart from the starter, renders it with helm template, runs lp-check, checks exit and output.
 scase() {
   local name=$1 starter=$2 want_exit=$3 want=$4
   shift 4
-  local extra_set=() extra_lp=() k
+  local extra_set=() extra_lp=()
   # split remaining args into --set (helm) and --domain (lp-check)
   while [ $# -gt 0 ]; do
     case $1 in
@@ -38,16 +55,12 @@ scase() {
     "${extra_set[@]}" >"$rendered" 2>&1 \
     || { result "$name" false "helm template failed: $(cat "$rendered")"; return; }
 
-  local lp_cmd
-  if [ -n "${LP_CHECK:-}" ]; then
-    lp_cmd=$LP_CHECK
-  else
-    lp_cmd=$PWD/lp-check/lp-check
-  fi
+  # Make the dir and file readable by the container user when running via docker.
+  [ -z "${LP_CHECK_IMAGE:-}" ] || { chmod 755 "$tmpdir" && chmod 644 "$rendered"; }
 
   rc=0
-  out=$($lp_cmd --tenant acme --app-domain helium.app.rpp.gmbh \
-    "${extra_lp[@]}" "$rendered" 2>&1) || rc=$?
+  out=$(_lp_check "$rendered" --tenant acme --app-domain helium.app.rpp.gmbh \
+    "${extra_lp[@]}" 2>&1) || rc=$?
 
   [ "$rc" = "$want_exit" ] && grep -qF -- "$want" <<<"$out" && ok=true
   result "$name" "$ok" "exit $rc (want $want_exit), want \"$want\""$'\n'"$out"

@@ -77,10 +77,12 @@ assert "lp-check: linked docs pages exist" \
   "$(jq -n --arg pages "$_lp_pages" --argjson missing "$_lp_missing" '$ARGS.named')" '.pages != "" and .missing == []'
 
 # --- starters ---
-# grep for non-deterministic template functions inside {{ }} blocks in starters/
-_starter_forbidden=$({ grep -rn --include='*.yaml' --include='*.tpl' \
-  -E '\{\{[^}]*(lookup|rand[A-Za-z]*|gen(CA|PrivateKey|SelfSignedCert|SignedCert)|now|uuidv4)[^}]*\}\}' \
-  starters/ 2>/dev/null || true; } | wc -l | tr -d ' ')
+# grep for non-deterministic template functions inside {{ }} blocks in starters/;
+# single-line Helm comment lines ({{/* … */}} / {{- /* … */ -}}) are excluded first.
+_starter_forbidden=$({ grep -rh --include='*.yaml' --include='*.tpl' '' starters/ 2>/dev/null || true; } \
+  | grep -v -E '^\s*\{\{-?\s*/\*.*\*/\s*-?\}\}\s*$' \
+  | grep -cE '\{\{[^}]*(lookup|rand[A-Za-z]*|gen(CA|PrivateKey|SelfSignedCert|SignedCert)|now|uuidv4)[^}]*\}\}' \
+  || true)
 assert "starters: no forbidden template functions" \
   "$_starter_forbidden" '. == 0'
 

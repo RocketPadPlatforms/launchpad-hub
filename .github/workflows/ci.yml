@@ -49,4 +49,4 @@ jobs:
       - name: Build lp-check image
         run: docker build -t lp-check:dev -f lp-check/Dockerfile .
       - name: Run starter tests
-        run: LP_CHECK="docker run --rm -v /tmp:/tmp lp-check:dev" bash starters/test.sh
+        run: LP_CHECK_IMAGE=lp-check:dev bash starters/test.sh
