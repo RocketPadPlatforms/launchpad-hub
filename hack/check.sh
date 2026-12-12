@@ -64,4 +64,10 @@ assert "policies: helium export present" \
     "maxApplications", "priorityClasses", "storageClasses", "serviceOptions", "tenantAdminRules"]
     - (.rules | keys) == [])'
 
+# --- lp-check image ---
+_kube_render=$(sed -n 's/^LP_KUBE_VERSION=//p' lp-check/render.sh 2>/dev/null || true)
+_kube_image=$(sed -n 's/^ARG KUBE_VERSION=//p' lp-check/Dockerfile 2>/dev/null || true)
+assert "lp-check: image Kubernetes version matches render.sh" \
+  "$(jq -n --arg r "$_kube_render" --arg i "$_kube_image" '$ARGS.named')" '.r != "" and .r == .i'
+
 exit $failed

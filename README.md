@@ -11,7 +11,9 @@ pre-flight validator), and the GitHub Action that wraps it.
 ## lp-check
 
 `lp-check` validates your app-repo manifests against the same policies the
-cluster enforces before you open a pull request.
+cluster enforces before you open a pull request. It ships as the image
+`ghcr.io/rocketpadplatforms/lp-check` and as the GitHub Action
+`RocketPadPlatforms/launchpad-hub/lp-check`.
 
 → [docs/lp-check.md](docs/lp-check.md)
 
