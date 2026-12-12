@@ -58,12 +58,14 @@ inject_common_rules() {
   mv "$tmp" "$sk"
 }
 
+# --- generated files ---
+bash hack/render-agents-section.sh >snippets/agents-section.md
+
 # --- registered copies ---
 copy_docs docs skills/lp-platform/references
-
-# Task 4 will add:
-# copy_tree starters   skills/lp-deploy/starters
-# copy_tree snippets   skills/lp-deploy/snippets
+copy_tree starters/web            skills/lp-deploy/starters/web
+copy_tree starters/web-stateful   skills/lp-deploy/starters/web-stateful
+copy_tree snippets                skills/lp-deploy/snippets
 
 # inject common rules into every SKILL.md that has the markers
 for sk in skills/*/SKILL.md; do

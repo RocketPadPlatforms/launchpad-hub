@@ -42,6 +42,8 @@ Read them in this order, or jump to the one you need.
 - [Operations](operations.md): scaling, Jobs, releasing from CI, rollback, deleting apps, network access.
 - [Limits](limits.md): quota, container defaults, checking usage.
 - [lp-check](lp-check.md): check your manifests and charts before you push, locally or in GitHub Actions.
+- [App repositories](app-repo.md): Dockerfile, chart from a starter, CI and `AGENTS.md` for an app.
+- [AI agents](ai-agents.md): the Launchpad skills for coding agents, MCP setup, the profile in `AGENTS.md`.
 - [Troubleshooting](troubleshooting.md): error messages and symptoms, with causes and fixes.
 - [Support](support.md): contact, request templates, maintenance, your data.
 - [Helium cluster](clusters/helium.md): Helium-specific addresses, quota defaults and storage classes.

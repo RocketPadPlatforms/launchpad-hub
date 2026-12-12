@@ -1,0 +1,36 @@
+# Example Argo CD Application for a web app in the rpp-tenant multi-source layout.
+# Apply with: argocd app create -f example-application.yaml --upsert
+#
+# Sources:
+#   1. The app repo (this repo) at a pinned SHA — provides the chart.
+#   2. The tenant repo at ref "values" — provides values.yaml and image.tag.
+#
+# Replace <tenant>, <app>, <app-repo-url>, <tenant-repo-url>, and <sha>.
+#
+# apiVersion: argoproj.io/v1alpha1
+# kind: Application
+# metadata:
+#   name: <tenant>-<app>
+#   namespace: argocd
+# spec:
+#   project: <tenant>
+#   destination:
+#     server: https://kubernetes.default.svc
+#     namespace: tenants-<tenant>
+#   syncPolicy:
+#     automated:
+#       prune: true
+#       selfHeal: true
+#   sources:
+#     - repoURL: <app-repo-url>
+#       targetRevision: <sha>
+#       path: .
+#       helm:
+#         parameters:
+#           - name: image.tag
+#             value: <image-tag>
+#         valueFiles:
+#           - $values/apps/<app>/values.yaml
+#     - repoURL: <tenant-repo-url>
+#       targetRevision: values
+#       ref: values

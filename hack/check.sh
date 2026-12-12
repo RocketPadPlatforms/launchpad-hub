@@ -86,6 +86,20 @@ _starter_forbidden=$({ grep -rh --include='*.yaml' --include='*.tpl' '' starters
 assert "starters: no forbidden template functions" \
   "$_starter_forbidden" '. == 0'
 
+# --- snippets ---
+_agents_sync=false
+if _agents_out=$(bash hack/render-agents-section.sh 2>/dev/null) && [ -f snippets/agents-section.md ] \
+  && [ "$_agents_out" = "$(cat snippets/agents-section.md)" ]; then _agents_sync=true; fi
+assert "snippets: agents section in sync" "$_agents_sync" '.'
+
+# every uses: is owner/repo[/path]@<sha> # v…, except the hub's own action, which takes its release tag
+_wf_uses=$({ grep -E '^\s*(- )?uses:' snippets/github-workflow.yml 2>/dev/null || true; } | sed -E 's/^\s*(- )?uses:\s*//')
+_wf_bad=$(grep -vE '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(/[A-Za-z0-9_./-]+)?@[0-9a-f]{40} # v[0-9]' <<<"$_wf_uses" \
+  | grep -vxF 'RocketPadPlatforms/launchpad-hub/lp-check@vX.Y.Z # set to the hub release you use' | grep -c . || true)
+assert "snippets: workflow pins" \
+  "$(jq -n --argjson n "$(grep -c . <<<"$_wf_uses" || true)" --argjson bad "$_wf_bad" '$ARGS.named')" \
+  '.n > 0 and .bad == 0'
+
 # --- skills assertions ---
 
 # "skills: in sync" — sync.sh must exist, must exit 0, and produce no diff

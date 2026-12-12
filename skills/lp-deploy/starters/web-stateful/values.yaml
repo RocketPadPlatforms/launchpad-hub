@@ -1,0 +1,132 @@
+# Default values for <CHARTNAME>.
+
+replicaCount: 1
+
+image:
+  repository: nginxinc/nginx-unprivileged
+  pullPolicy: IfNotPresent
+  # Pin to a specific digest in production (F5, IMG-4).
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  # Token is useless (API unreachable, PLT-6) and only a risk (K01).
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 80
+
+# HTTPRoute exposes the app via the ListenerSet of your tenant (PLT-5).
+# No regex, ≤16 rules, timeouts ≤60 s (enforced by the platform).
+httpRoute:
+  enabled: true
+  annotations: {}
+  # tenant is REQUIRED — set to your tenant name (e.g. acme).
+  # parentRefs is built from tenant below; do not change the group/kind.
+  hostnames: []  # defaults to ["<CHARTNAME>.<tenant>.<appDomain>"] when empty
+
+# Tenant name: must match the ListenerSet and namespace (e.g. "acme").
+tenant: ""
+
+# Platform app domain (e.g. helium.app.rpp.gmbh). Used to build the default hostname.
+appDomain: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    # memory request = limit enforced by the platform (PLT-3)
+    memory: 128Mi
+
+# Liveness must not check external dependencies (PRB).
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+# PodDisruptionBudget: only rendered when enabled AND replicaCount > 1 AND
+# persistence is off (persistence forces a single Recreate replica).
+podDisruptionBudget:
+  enabled: false
+
+# Name of a namespace-scoped Secret to mount as envFrom (F3).
+# Never put secret values directly in values files.
+existingSecret: ""
+
+# Persistent volume for application data (F6, storage.md).
+# When enabled: strategy becomes Recreate and autoscaling is disabled.
+# The PVC is annotated Prune=false to protect data on sync.
+persistence:
+  enabled: false
+  size: 1Gi
+  storageClassName: longhorn-replicated
+  mountPath: /data
+
+# Optional CNPG PostgreSQL database (databases.md).
+# Quota cost: 2 instances ≈ 1.2 CPU / 3Gi limits including backup sidecars.
+# Credentials and S3 keys are SealedSecrets in the tenant repo under
+# apps/<app>/manifests/; see docs/secrets.md for sealing instructions.
+postgres:
+  enabled: false
+  instances: 2
+  storage:
+    size: 10Gi
+  # Name of a SealedSecret of type kubernetes.io/basic-auth with keys
+  # username and password. The username must be the database owner.
+  existingSecret: ""
+  database: app
+  owner: app
+  backup:
+    enabled: false
+    schedule: "0 0 3 * * *"
+    retention: 30d
+    # S3 destination, e.g. s3://bucket/web
+    destinationPath: ""
+    # S3 endpoint URL, e.g. https://s3.example.org
+    endpointURL: ""
+    # Name of a SealedSecret with keys ACCESS_KEY_ID and ACCESS_SECRET_KEY.
+    s3Secret: ""
+
+volumes: []
+volumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

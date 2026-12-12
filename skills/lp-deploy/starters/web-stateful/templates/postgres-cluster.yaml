@@ -1,0 +1,42 @@
+{{- if .Values.postgres.enabled }}
+{{- if not .Values.postgres.existingSecret }}{{ fail "postgres.existingSecret is required" }}{{- end }}
+{{- $fullname := include "<CHARTNAME>.fullname" . }}
+{{- $instances := .Values.postgres.instances | int }}
+{{- $storageClass := ternary "longhorn-replicated" "longhorn-local" (eq $instances 1) }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $fullname }}-db
+  labels:
+    {{- include "<CHARTNAME>.labels" . | nindent 4 }}
+spec:
+  instances: {{ $instances }}
+  stopDelay: 60
+  smartShutdownTimeout: 30
+  storage:
+    storageClass: {{ $storageClass }}
+    size: {{ .Values.postgres.storage.size }}
+  affinity:
+    podAntiAffinityType: required
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 500m
+      # memory request = limit enforced by the platform (PLT-3)
+      memory: 1Gi
+  bootstrap:
+    initdb:
+      database: {{ .Values.postgres.database }}
+      owner: {{ .Values.postgres.owner }}
+      secret:
+        name: {{ .Values.postgres.existingSecret }}
+  {{- if .Values.postgres.backup.enabled }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $fullname }}-backup
+  {{- end }}
+{{- end }}

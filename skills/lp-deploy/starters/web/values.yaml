@@ -1,0 +1,97 @@
+# Default values for <CHARTNAME>.
+
+replicaCount: 1
+
+image:
+  repository: nginxinc/nginx-unprivileged
+  pullPolicy: IfNotPresent
+  # Pin to a specific digest in production (F5, IMG-4).
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  # Token is useless (API unreachable, PLT-6) and only a risk (K01).
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 80
+
+# HTTPRoute exposes the app via the ListenerSet of your tenant (PLT-5).
+# No regex, ≤16 rules, timeouts ≤60 s (enforced by the platform).
+httpRoute:
+  enabled: true
+  annotations: {}
+  # tenant is REQUIRED — set to your tenant name (e.g. acme).
+  # parentRefs is built from tenant below; do not change the group/kind.
+  hostnames: []  # defaults to ["<CHARTNAME>.<tenant>.<appDomain>"] when empty
+
+# Tenant name: must match the ListenerSet and namespace (e.g. "acme").
+tenant: ""
+
+# Platform app domain (e.g. helium.app.rpp.gmbh). Used to build the default hostname.
+appDomain: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    # memory request = limit enforced by the platform (PLT-3)
+    memory: 128Mi
+
+# Liveness must not check external dependencies (PRB).
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+# Optional PodDisruptionBudget. Enable when replicaCount >= 2 (PLT-7).
+podDisruptionBudget:
+  enabled: false
+
+# Name of a namespace-scoped Secret to mount as envFrom (F3).
+# Never put secret values directly in values files.
+existingSecret: ""
+
+volumes: []
+volumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
