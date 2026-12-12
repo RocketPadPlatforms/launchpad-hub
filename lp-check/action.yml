@@ -10,7 +10,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: Image tag (vX.Y.Z); needed only when the action is not referenced by its release tag, e.g. pinned by commit SHA
+    description: Image tag (vX.Y.Z); needed only when the action is not referenced by its release tag, e.g. pinned by commit SHA or used from a local checkout
     required: false
     default: ""
 runs:
@@ -20,16 +20,20 @@ runs:
       shell: bash
       env:
         ACTION_REF: ${{ github.action_ref }}
+        ACTION_PATH: ${{ github.action_path }}
         VERSION: ${{ inputs.version }}
         ARGS: ${{ inputs.args }}
         LAUNCHPAD_REPO_TOKEN: ${{ inputs.repo-token }}
       run: |
-        tag=${VERSION:-$ACTION_REF}
+        # action_ref is the outer action's ref when nested in another composite action; the path is not
+        ref=$ACTION_REF
+        [[ $ACTION_PATH =~ /_actions/[^/]+/[^/]+/([^/]+)/lp-check/?$ ]] && ref=${BASH_REMATCH[1]}
+        tag=${VERSION:-$ref}
         if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
           echo "::error::lp-check: no release tag to pick the image ('$tag'); use the action @vX.Y.Z or set the version input"
           exit 2
         fi
-        read -ra argv <<<"$ARGS"
+        read -rd '' -a argv <<<"$ARGS" || true
         docker run --rm --read-only --tmpfs /tmp -e LAUNCHPAD_REPO_TOKEN \
           -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
           "ghcr.io/rocketpadplatforms/lp-check:$tag" "${argv[@]}"

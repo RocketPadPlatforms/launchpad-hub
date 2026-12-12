@@ -89,9 +89,9 @@ jobs:
 
 | Input | Meaning |
 |---|---|
-| `args` | Arguments for `lp-check`, separated by spaces. Default `.`. |
+| `args` | Arguments for `lp-check`, split on whitespace (spaces and line breaks); quotes are not interpreted, so a single argument cannot contain a space. Default `.`. |
 | `repo-token` | Optional. A token for the private repositories your Applications use. Create a fine-grained token at GitHub that can only read the contents of those repositories, and store it as a repository secret. |
-| `version` | Optional. The image tag `vX.Y.Z`. Only needed if you pin the action by commit SHA instead of its release tag; set it to the release that commit belongs to. |
+| `version` | Optional. The image tag `vX.Y.Z`. Only needed if the action's own path does not show its release tag: when you pin it by commit SHA, or use it from a local checkout. Set it to the release that commit belongs to. Calling the action by its tag from your own composite action needs no `version`. |
 
 The action runs the image `ghcr.io/rocketpadplatforms/lp-check` with the same tag as the action, and fails the job when `lp-check` reports a FAIL or cannot run.
 
@@ -127,7 +127,7 @@ Each line names the object and its namespace, the problem, the rule in brackets 
 ## Limits
 
 - **Quota is an estimate per run.** It counts what the inputs of this run need, not what is already running in your tenant or what your other repositories deploy. See [Limits](limits.md#checking-usage) for your actual usage.
-- **Capsule webhooks and network policies are not checked.** The checks of the tenant controller (Capsule) and the network rules are enforced on the cluster only.
+- **The platform's tenant controller webhooks and network policies are not checked.** They are enforced on the cluster only.
 - **Argo CD hooks and sync waves are not modelled.** Hook objects are checked like any other object.
 - **Only Git directories and Helm charts in Git are rendered.** Sources that use a plugin, Kustomize, Jsonnet or a chart from a Helm repository are reported as WARN and not checked.
 - **API versions are pinned.** The versions of SealedSecrets, CloudNativePG and Gateway API are updated by hand with each release of `lp-check`. Use the latest release.
