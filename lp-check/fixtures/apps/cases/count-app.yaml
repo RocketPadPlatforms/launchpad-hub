@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-@N@
+  namespace: tenants-acme
+spec:
+  project: acme
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: acme-app-@N@
+  source:
+    repoURL: @TENANT_URL@
+    targetRevision: HEAD
+    path: apps/web/manifests

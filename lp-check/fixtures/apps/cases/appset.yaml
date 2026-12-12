@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: web
+  namespace: tenants-acme
+spec:
+  generators:
+    - list:
+        elements: [{name: web}]
+  template:
+    metadata:
+      name: "{{name}}"
+    spec:
+      project: acme
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: acme-web
+      source:
+        repoURL: https://github.com/acme/web.git
+        targetRevision: main
+        path: chart

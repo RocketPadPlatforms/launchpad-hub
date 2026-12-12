@@ -26,9 +26,48 @@ def fmt($k): if ($k | test("memory|storage")) then "\(. / 1073741824 * 100 | rou
 
 $cfg.tenant as $t
 | ($rules.destination.namespace | gsub("<tenant>"; $t)) as $nspat
-# Applications are checked by their own rules
-| [.[] | select((group == "argoproj.io" and .kind == "Application") | not)] as $objs
+| def nsok: if ($nspat | endswith("*")) then startswith($nspat | rtrimstr("*")) and length > ($nspat | length) - 1
+            else . == $nspat end;
+# Argo CD objects are checked by their own rules
+[.[] | select(group != "argoproj.io")] as $objs
+| [.[] | select(group == "argoproj.io")] as $argo
+| [$argo[] | select(.kind == "Application")] as $apps
+| ($rules.project | gsub("<tenant>"; $t)) as $project
+| ($rules.applicationNamespace | gsub("<tenant>"; $t)) as $appns
 | (
+  # app-kind
+  ($argo[] | select(.kind != "Application")
+    | finding("FAIL"; "\(.kind) is not available for tenants, use one Application per app"; "app-kind"; "deploying-apps.md")),
+  ($apps[] | . as $a | (
+    # app-project
+    (select(.spec.project != $project)
+      | finding("FAIL"; "project \(.spec.project // "unset") must be \($project)"; "app-project"; "deploying-apps.md")),
+    # app-namespace
+    (select(.metadata.namespace != $appns)
+      | finding("FAIL"; "Applications must be in namespace \($appns), not \(.metadata.namespace // "unset")"; "app-namespace"; "deploying-apps.md")),
+    # app-destination
+    (.spec.destination // {} | select(.server != $rules.destination.server or ((.namespace // "") | nsok | not))
+      | $a | finding("FAIL"; "destination \(.spec.destination // {} | tojson) must be server \($rules.destination.server) with a namespace \($nspat)";
+          "app-destination"; "deploying-apps.md")),
+    # app-source
+    ((.spec.sources // [.spec.source // empty]) as $srcs
+      | if $srcs == [] then finding("FAIL"; "Application has no source"; "app-source"; "deploying-apps.md")
+        else range($srcs | length) as $i | $srcs[$i] | (.repoURL // "") as $u | "source \($i + 1) \($u)" as $s
+          | if ($u | startswith("oci://")) then
+              $a | finding("FAIL"; "\($s): OCI sources are not allowed, use a Git repo"; "app-source"; "deploying-apps.md")
+            elif $cfg.repos != [] and (IN($cfg.repos[]; $u) | not) then
+              $a | finding("FAIL"; "\($s): repo is not one of your repos \($cfg.repos) (exact URL as in the AppProject)"; "app-source"; "deploying-apps.md")
+            else empty end
+        end)
+  )),
+  # app-count
+  (($rules.maxApplications | tonumber) as $max | select(($apps | length) > $max)
+    | {level: "FAIL", object: "Application", namespace: $appns, message: "\($apps | length) Applications, the limit is \($max)",
+       source: "app-count", doc: "limits.md"}),
+  (select($cfg.repos == [] and $apps != [])
+    | {level: "WARN", object: "Application", namespace: $appns,
+       message: "no repos configured (--repo or repos in launchpad.yaml), source repos not checked", source: "app-source", doc: "deploying-apps.md"}),
+
   ($objs[] | . as $o | (
     # kinds
     (select(any($rules.namespaceResourceBlacklist[]; .group == ($o | group) and (.kind == "*" or .kind == $o.kind)))
@@ -59,8 +98,7 @@ $cfg.tenant as $t
         end),
     # app-destination
     ((if group == "" and .kind == "Namespace" then .metadata.name else .metadata.namespace end) // empty
-      | select(if ($nspat | endswith("*")) then startswith($nspat | rtrimstr("*")) and length > ($nspat | length) - 1
-               else . == $nspat end | not) as $ns
+      | select(nsok | not) as $ns
       | $o | finding("FAIL"; "namespace \($ns) is not one of your namespaces (\($nspat))"; "app-destination"; "deploying-apps.md"))
   )),
   # route-host without an app domain

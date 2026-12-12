@@ -81,7 +81,8 @@ rules_file="$policies/$(jq -r .cluster <<<"$CONFIG_JSON")/tenant-rules.json"
 rules=$(jq -c . "$rules_file") || lp_die "no rules for this cluster: $rules_file"
 
 LP_FINDINGS=$(mktemp)
-trap 'lp_api_stop; rm -f "$LP_FINDINGS"' EXIT
+LP_WORK=$(mktemp -d)
+trap 'lp_api_stop; rm -rf "$LP_FINDINGS" "$LP_WORK"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 objects=$(render_inputs "${paths[@]}") || exit 2
