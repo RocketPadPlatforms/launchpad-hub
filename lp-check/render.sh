@@ -25,7 +25,7 @@ _lp_objects() {
 }
 
 _lp_chart() {
-  local dir=$1 release out1 out2 args=()
+  local dir=$1 release out1 out2 args=() rc=1
   release=$(basename "$(realpath "$dir")")
   local ns; ns=$(jq -r .namespace <<<"$CONFIG_JSON")
   while IFS= read -r v; do args+=(-f "$v"); done < <(jq -r '.values[]' <<<"$CONFIG_JSON")
@@ -36,7 +36,9 @@ _lp_chart() {
       message: "chart renders differently on each run (random values, now or gen* functions); Argo CD would change it on every sync (\($src))",
       source: "determinism", doc: "deploying-apps.md"}' >>"$LP_FINDINGS"
   fi
-  if grep -rqE '(^|[^[:alnum:]_.])lookup[[:space:]]+"' "$dir" --include='*.yaml' --include='*.yml' --include='*.tpl'; then
+  if [ -d "$dir/templates" ]; then rc=0; grep -rqE '(^|[^[:alnum:]_.])lookup[[:space:]]+"' "$dir/templates" || rc=$?; fi
+  [ "$rc" -le 1 ] || lp_die "cannot scan $dir/templates for lookup"
+  if [ "$rc" -eq 0 ]; then
     jq -nc --arg o "chart/$release" --arg ns "$ns" --arg src "$dir" '{level: "WARN", object: $o, namespace: $ns,
       message: "chart uses lookup, which returns nothing when Argo CD renders it (\($src))",
       source: "lookup", doc: "deploying-apps.md"}' >>"$LP_FINDINGS"
@@ -67,10 +69,12 @@ _lp_path() {
 
 # render_inputs PATH... -> JSON array of objects on stdout
 render_inputs() {
-  local p lines=""
+  local p lines="" out
   for p in "$@"; do
     lines+=$(_lp_path "${p%/}") || exit 2
     lines+=$'\n'
   done
-  jq -cs '.' <<<"$lines"
+  out=$(jq -cs '.' <<<"$lines") || lp_die "cannot collect objects"
+  [ "$out" != "[]" ] || lp_die "no Kubernetes objects found in $*"
+  echo "$out"
 }

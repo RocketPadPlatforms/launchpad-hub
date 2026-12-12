@@ -1,0 +1,35 @@
+# 49 replicas + 1 bare Pod = 50 pods, exactly the quota
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: many
+  namespace: acme-web
+spec:
+  replicas: 49
+  selector:
+    matchLabels:
+      app: many
+  template:
+    metadata:
+      labels:
+        app: many
+    spec:
+      containers:
+        - name: app
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 10m, memory: 16Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: one
+  namespace: acme-web
+spec:
+  containers:
+    - name: app
+      image: nginxinc/nginx-unprivileged:1.27-alpine
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 10m, memory: 16Mi}

@@ -19,8 +19,9 @@ def qty:
         Ei: 1152921504606846976}[.s // ""]
   end;
 def ctr($r; $def): (.resources.limits[$r]? // $def[$r] // 0) | qty;
-# a pod needs the larger of its containers together and its biggest init container
-def podlimit($r; $def): [([.containers[]? | ctr($r; $def)] | add // 0), ([.initContainers[]? | ctr($r; $def)] | max // 0)] | max;
+# a pod needs the larger of its containers and native sidecars (restartPolicy Always) together and its biggest init container
+def podlimit($r; $def): [([.containers[]?, (.initContainers[]? | select(.restartPolicy == "Always")) | ctr($r; $def)] | add // 0),
+  ([.initContainers[]? | select(.restartPolicy != "Always") | ctr($r; $def)] | max // 0)] | max;
 def fmt($k): if ($k | test("memory|storage")) then "\(. / 1073741824 * 100 | round / 100)Gi" else "\(. * 1000 | round / 1000)" end;
 
 $cfg.tenant as $t
@@ -80,7 +81,8 @@ $cfg.tenant as $t
            persistentvolumeclaims: ($n * ($o.spec.volumeClaimTemplates // [] | length))}]
     + [$objs[] | select(group == "" and .kind == "PersistentVolumeClaim") | {"requests.storage": (.spec.resources.requests.storage // 0 | qty)}]
     # shortcut: plural = lowercase kind + "s", right for every kind the quota counts today
-    + [$objs[] | ((.kind | ascii_downcase) + "s") as $pl | group as $g
+    # bare Pods are already counted as pods above
+    + [$objs[] | select((group == "" and .kind == "Pod") | not) | ((.kind | ascii_downcase) + "s") as $pl | group as $g
         | {(if $g == "" then $pl else "count/\($pl).\($g)" end): 1}]
     | reduce (.[] | to_entries[]) as $e ({}; .[$e.key] += $e.value) as $use
     | $rules.quota | to_entries[] | .key as $k | select($use[$k] != null and $use[$k] > (.value | qty))
