@@ -51,8 +51,8 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+          {{- if .Values.postgres.enabled }}
           env:
-            {{- if .Values.postgres.enabled }}
             - name: PGHOST
               value: {{ include "<CHARTNAME>.fullname" . }}-db-rw
             - name: PGDATABASE
@@ -67,7 +67,7 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.postgres.existingSecret }}
                   key: password
-            {{- end }}
+          {{- end }}
           {{- if .Values.existingSecret }}
           envFrom:
             - secretRef:
