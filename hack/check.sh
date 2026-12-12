@@ -8,6 +8,8 @@ assert() { if [ "$(jq -r "$3" <<<"$2" 2>/dev/null)" = true ]; then echo "ok   $1
 rp_cfg=$(jq -c '.' release-please-config.json)
 assert "release: plain vX.Y.Z tags" "$rp_cfg" \
   '.packages["."]["include-component-in-tag"] == false and .packages["."]["release-type"] == "simple"'
+assert "release: starts at 0.1.0, breaking changes bump minor before 1.0" "$rp_cfg" \
+  '.packages["."]["initial-version"] == "0.1.0" and .packages["."]["bump-minor-pre-major"] == true'
 
 # --- docs assertions ---
 # Relative links in docs/**/*.md must resolve to existing files inside docs/.
