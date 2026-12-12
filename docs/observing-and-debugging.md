@@ -16,7 +16,7 @@ An Application can be `Synced` and still `Progressing` or `Degraded`: Synced mea
 
 ### Known issue: "Resource not found in cluster"
 
-Opening a resource of your Application, for example a pod, can show `Resource not found in cluster: <name>` instead of its details, and its logs do not load. The resource exists and runs; the resource tree and the health of each object are correct. This is a known issue on the platform side, and the operators know about it.
+Opening a resource of your Application, for example a pod, can show `Resource not found in cluster: <name>` instead of its details, and its logs do not load. The resource exists and runs; the resource tree and the health of each object are correct. This is a known issue on the platform side.
 
 Until it is fixed, read logs, events and the state of a resource through the [assistant](#assistant-through-mcp).
 

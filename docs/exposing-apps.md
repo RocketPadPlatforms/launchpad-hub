@@ -1,6 +1,6 @@
 # Exposing apps
 
-You publish an app with an `HTTPRoute` in your repository. The platform's gateway answers on `https://<name>.<tenant>.<app-domain>`, with a certificate that the platform issues and renews for you. On Helium, `<app-domain>` is `helium.app.rpp.gmbh` (see [clusters/helium.md](clusters/helium.md)). To use your own domain, see [Custom domains](#custom-domains).
+You publish an app with an `HTTPRoute` in your repository. The platform's gateway answers on `https://<name>.<tenant>.<app-domain>`, with a certificate that the platform issues and renews for you. On Helium, `<app-domain>` is `helium.app.rpp.gmbh` (see [clusters/helium.md](clusters/helium.md)). To use your own domain, see [Custom domains](#custom-domains). Examples use the tenant `acme`.
 
 ## Publishing an app
 

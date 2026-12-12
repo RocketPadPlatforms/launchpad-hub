@@ -10,8 +10,9 @@ pre-flight validator), and the GitHub Action that wraps it.
 
 ## lp-check
 
-`lp-check` validates your app-repo manifests against the same policies the
-cluster enforces before you open a pull request. It ships as the image
+`lp-check` checks the Helm charts, manifests and Argo CD Applications of
+your app and tenant repositories against the same rules and policies the
+cluster enforces, before you open a pull request. It ships as the image
 `ghcr.io/rocketpadplatforms/lp-check` and as the GitHub Action
 `RocketPadPlatforms/launchpad-hub/lp-check`.
 
@@ -19,7 +20,7 @@ cluster enforces before you open a pull request. It ships as the image
 
 ## Standards
 
-The Launchpad platform standards every tenant app-repo must follow.
+The default standards profile for tenant app repos.
 
 → [docs/standards.md](docs/standards.md)
 
