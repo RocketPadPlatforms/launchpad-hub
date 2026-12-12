@@ -76,4 +76,12 @@ _lp_missing=$(for f in $_lp_pages; do [ -f "docs/$f" ] || echo "$f"; done | jq -
 assert "lp-check: linked docs pages exist" \
   "$(jq -n --arg pages "$_lp_pages" --argjson missing "$_lp_missing" '$ARGS.named')" '.pages != "" and .missing == []'
 
+# --- starters ---
+# grep for non-deterministic template functions inside {{ }} blocks in starters/
+_starter_forbidden=$({ grep -rn --include='*.yaml' --include='*.tpl' \
+  -E '\{\{[^}]*(lookup|rand[A-Za-z]*|gen(CA|PrivateKey|SelfSignedCert|SignedCert)|now|uuidv4)[^}]*\}\}' \
+  starters/ 2>/dev/null || true; } | wc -l | tr -d ' ')
+assert "starters: no forbidden template functions" \
+  "$_starter_forbidden" '. == 0'
+
 exit $failed

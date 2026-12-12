@@ -38,3 +38,15 @@ jobs:
         with:
           version: v0.0.0
           args: --tenant acme --app-domain helium.app.rpp.gmbh lp-check/fixtures/good/web*.yaml
+
+  starters:
+    name: starters
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build lp-check image
+        run: docker build -t lp-check:dev -f lp-check/Dockerfile .
+      - name: Run starter tests
+        run: LP_CHECK="docker run --rm -v /tmp:/tmp lp-check:dev" bash starters/test.sh
