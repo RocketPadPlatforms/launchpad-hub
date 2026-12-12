@@ -90,8 +90,9 @@ static_checks "$objects" "$rules" "$CONFIG_JSON" >>"$LP_FINDINGS" || lp_die "sta
 
 "$no_apiserver" || apiserver_checks "$objects" "$rules" "$CONFIG_JSON" >>"$LP_FINDINGS" || exit 2
 
-jq -r '"\(.level) \(.object)\(if .namespace != "" then " (\(.namespace))" else "" end): \(.message) [\(.source)] -> docs/\(.doc)"' "$LP_FINDINGS" || lp_die "cannot print findings"
+docs=https://github.com/RocketPadPlatforms/launchpad-hub/blob/main/docs/
+jq -r --arg d "$docs" '"\(.level) \(.object)\(if .namespace != "" then " (\(.namespace))" else "" end): \(.message) [\(.source)] -> \($d)\(.doc)"' "$LP_FINDINGS" || lp_die "cannot print findings"
 fails=$(jq -s 'map(select(.level != "WARN")) | length' "$LP_FINDINGS")
 warns=$(jq -s 'map(select(.level == "WARN")) | length' "$LP_FINDINGS")
-echo "lp-check: $fails FAIL, $warns WARN (estimates and limits: docs/lp-check.md)"
+echo "lp-check: $fails FAIL, $warns WARN (estimates and limits: ${docs}lp-check.md)"
 [ "$fails" -eq 0 ]
