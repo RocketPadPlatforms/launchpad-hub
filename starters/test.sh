@@ -108,4 +108,76 @@ scase web_route_custom_domain web 0 "0 FAIL" \
 _no_forbidden_files
 _deterministic
 
+scase stateful_default web-stateful 0 "0 FAIL"
+scase stateful_pvc     web-stateful 0 "0 FAIL" --set persistence.enabled=true
+scase stateful_postgres web-stateful 0 "0 FAIL" \
+  --set postgres.enabled=true --set postgres.existingSecret=web-db
+scase stateful_backup  web-stateful 0 "0 FAIL" \
+  --set postgres.enabled=true --set postgres.existingSecret=web-db \
+  --set postgres.backup.enabled=true --set postgres.backup.s3Secret=web-backup-s3 \
+  --set 'postgres.backup.destinationPath=s3://bucket/web' \
+  --set 'postgres.backup.endpointURL=https://s3.example.org'
+# stateful_all_on_fits_quota: all features on, no quota-estimate WARN, 0 FAIL
+_stateful_all_on_fits_quota() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_all_on_fits_quota false "helm create failed"; return; }
+  local rendered="$tmpdir/rendered.yaml"
+  helm template demo "$tmpdir/demo" -n "acme-demo" \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set persistence.enabled=true \
+    --set postgres.enabled=true --set postgres.existingSecret=web-db \
+    --set postgres.backup.enabled=true --set postgres.backup.s3Secret=web-backup-s3 \
+    --set 'postgres.backup.destinationPath=s3://bucket/web' \
+    --set 'postgres.backup.endpointURL=https://s3.example.org' >"$rendered" 2>&1 \
+    || { result stateful_all_on_fits_quota false "helm template failed: $(cat "$rendered")"; return; }
+  [ -z "${LP_CHECK_IMAGE:-}" ] || { chmod 755 "$tmpdir" && chmod 644 "$rendered"; }
+  rc=0
+  out=$(_lp_check "$rendered" --tenant acme --app-domain helium.app.rpp.gmbh 2>&1) || rc=$?
+  local ok=false msgs=""
+  if [ "$rc" -ne 0 ]; then msgs+="exit $rc (want 0)"$'\n'; fi
+  if ! grep -qF "0 FAIL" <<<"$out"; then msgs+="want \"0 FAIL\" in output"$'\n'; fi
+  if grep -qF "quota-estimate" <<<"$out"; then msgs+="unexpected quota-estimate WARN"$'\n'; fi
+  [ -z "$msgs" ] && ok=true
+  result stateful_all_on_fits_quota "$ok" "$msgs$out"
+}
+_stateful_all_on_fits_quota
+
+# helm template must fail when autoscaling and persistence are both on
+_stateful_hpa_and_pvc() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_hpa_and_pvc false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set autoscaling.enabled=true --set persistence.enabled=true 2>&1); rc=$?
+  local ok=false
+  [ "$rc" -ne 0 ] && grep -qF "autoscaling cannot be combined with persistence" <<<"$out" && ok=true
+  result stateful_hpa_and_pvc "$ok" "exit $rc, output: $out"
+}
+_stateful_hpa_and_pvc
+
+# helm template must fail when postgres.enabled without existingSecret
+_stateful_postgres_needs_secret() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_postgres_needs_secret false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set postgres.enabled=true 2>&1); rc=$?
+  local ok=false
+  [ "$rc" -ne 0 ] && grep -qF "postgres.existingSecret is required" <<<"$out" && ok=true
+  result stateful_postgres_needs_secret "$ok" "exit $rc, output: $out"
+}
+_stateful_postgres_needs_secret
+
 exit $failed
