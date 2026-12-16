@@ -116,6 +116,9 @@ postgres:
   existingSecret: ""
   database: app
   owner: app
+  # Override PGHOST; defaults to <fullname>-db-rw. Set during a restore to
+  # point at the restored Cluster (e.g. web-db-restored-rw) without editing templates.
+  host: ""
   backup:
     enabled: false
     schedule: "0 0 3 * * *"

@@ -58,7 +58,7 @@ spec:
           env:
             {{- if .Values.postgres.enabled }}
             - name: PGHOST
-              value: {{ include "<CHARTNAME>.fullname" . }}-db-rw
+              value: {{ .Values.postgres.host | default (printf "%s-db-rw" (include "<CHARTNAME>.fullname" .)) }}
             - name: PGDATABASE
               value: {{ .Values.postgres.database }}
             - name: PGUSER

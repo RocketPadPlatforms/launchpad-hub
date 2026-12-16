@@ -252,6 +252,27 @@ _web_env_rendered() {
 }
 _web_env_rendered
 
+# stateful_postgres_host_override: postgres.host overrides PGHOST, exactly one PGHOST entry
+_stateful_postgres_host_override() {
+  local tmpdir out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_postgres_host_override false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set postgres.enabled=true --set postgres.existingSecret=web-db \
+    --set postgres.host=web-db-restored-rw 2>&1)
+  local ok=false
+  local pghost_count pghost_val
+  pghost_count=$(grep -c 'name: PGHOST' <<<"$out" || true)
+  pghost_val=$(grep -A1 'name: PGHOST' <<<"$out" | grep 'value:' | sed 's/.*value: *//' | tr -d ' ' || true)
+  [ "$pghost_count" -eq 1 ] && [ "$pghost_val" = "web-db-restored-rw" ] && ok=true
+  result stateful_postgres_host_override "$ok" "pghost_count=$pghost_count pghost_val=$pghost_val"
+}
+_stateful_postgres_host_override
+
 # web_needs_app_domain: render without appDomain must fail when hostnames is empty
 _web_needs_app_domain() {
   local tmpdir rc out

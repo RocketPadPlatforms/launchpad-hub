@@ -67,15 +67,12 @@ jobs:
       - name: List skills
         run: |
           set -euo pipefail
-          out=$(npx --yes skills@1.11.0 add "$GITHUB_WORKSPACE" --list 2>&1)
-          [ -n "$out" ] || { echo "ERROR: empty output from skills --list"; exit 1; }
-          expected="lp-platform lp-deploy lp-review lp-security-audit lp-debug lp-database lp-migrate"
-          for name in $expected; do
-            echo "$out" | grep -qxF "$name" || { echo "ERROR: skill $name not found"; exit 1; }
-          done
-          count=$(echo "$out" | grep -cxE 'lp-[a-z-]+')
-          [ "$count" -eq 7 ] || { echo "ERROR: expected 7 skills, got $count"; exit 1; }
-          echo "OK: 7 skills listed"
+          names=$(NO_COLOR=1 npx --yes skills@1.11.0 add "$GITHUB_WORKSPACE" --list 2>&1 \
+            | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/^│ +//' \
+            | grep -xE 'lp-[a-z-]+' | sort | tr '\n' ' ')
+          [ "$names" = "lp-database lp-debug lp-deploy lp-migrate lp-platform lp-review lp-security-audit " ] \
+            || { echo "ERROR: got '$names'"; exit 1; }
+          echo "OK: $names"
       - name: Install skills into scratch project
         run: |
           set -euo pipefail

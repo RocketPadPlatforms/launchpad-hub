@@ -120,16 +120,16 @@ assert "skills: in sync" \
   "$(jq -n --argjson e "$_sync_exists" --argjson ok "$_sync_ok" --argjson d "$_sync_diff_count" '$ARGS.named')" \
   '.e and .ok and .d == 0'
 
-# "skills: frontmatter" — name == folder and description <= 1024 chars
+# "skills: frontmatter" — yq parses the block; name == folder, description is a string <= 1024 chars
 _fm_bad=0
 for _sk in skills/*/SKILL.md; do
   [ -f "$_sk" ] || continue
   _folder=$(basename "$(dirname "$_sk")")
-  _name=$(sed -n '/^---$/,/^---$/{/^name: /s/^name: //p}' "$_sk" | head -1)
-  _desc=$(sed -n '/^---$/,/^---$/{/^description: /s/^description: //p}' "$_sk" | head -1)
-  _desc_len=${#_desc}
-  [ "$_name" = "$_folder" ] || { _fm_bad=$((_fm_bad+1)); }
-  [ "$_desc_len" -le 1024 ] || { _fm_bad=$((_fm_bad+1)); }
+  # Extract the content between the first two --- lines (the YAML frontmatter block)
+  _fm_block=$(sed -n '1{/^---$/!q};/^---$/{n;:loop;/^---$/q;p;n;b loop}' "$_sk")
+  if ! echo "$_fm_block" | yq -e ".name == \"$_folder\" and (.description | type == \"!!str\") and (.description | length) <= 1024" >/dev/null 2>&1; then
+    _fm_bad=$((_fm_bad+1))
+  fi
 done
 assert "skills: frontmatter" "$_fm_bad" '. == 0'
 

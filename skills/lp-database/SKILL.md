@@ -140,10 +140,10 @@ The chart sets the storage class automatically based on `postgres.instances`. Se
 
 ## Restoring
 
-CloudNativePG restores into a **new** Cluster. Add a second Cluster with `bootstrap.recovery` in a new manifest, using the chart's naming conventions. For app `web` with `existingSecret: web-db`:
+CloudNativePG restores into a **new** Cluster; you cannot restore into an existing one. Add a second Cluster with `bootstrap.recovery` in a new manifest. For app `web` with `existingSecret: web-db`:
 
-- The archived name (`barmanObjectName`) in the chart is `<fullname>-backup` (e.g. `web-backup`).
-- The original Cluster is named `<fullname>-db` (e.g. `web-db`).
+- The ObjectStore's name (`barmanObjectName`) in the chart is `<fullname>-backup` (e.g. `web-backup` for app `web`).
+- The original Cluster is named `<fullname>-db` (e.g. `web-db`), which is also the `serverName` it archived under.
 
 Add `apps/web/manifests/db-restore.yaml`:
 
@@ -165,7 +165,7 @@ spec:
       source: origin
       database: app
       owner: app
-      secret: {name: web-db}
+      secret: {name: web-db}        # same existingSecret as the original Cluster
       # recoveryTarget: {targetTime: "2026-12-11T09:30:00Z"}
   externalClusters:
     - name: origin
@@ -178,14 +178,19 @@ spec:
       parameters: {barmanObjectName: web-backup, serverName: web-db-restored}
 ```
 
-The chart wires `PGHOST` to `<fullname>-db-rw` (e.g. `web-db-rw`). To point the app at the restored Cluster, change `postgres.existingSecret` to a new secret name or add a `fullnameOverride` — the simplest approach is to set `fullnameOverride: web` and rename the restore Cluster to `web-db` once verified. Alternatively, patch `PGHOST` via `env` in values.yaml while restoring:
+- Without `recoveryTarget` it recovers everything archived. To stop at a point in time, uncomment `recoveryTarget` and set an RFC 3339 `targetTime`.
+- `serverName: web-db` is what the old Cluster archived under. The `serverName` under `plugins` (`web-db-restored`) is a different name so the old backups are not overwritten.
+- Leave `bootstrap.recovery` in the restored Cluster: it runs only at creation.
+- Add a `ScheduledBackup` for the restored Cluster with `cluster: {name: web-db-restored}` before retiring the original.
+
+**Switch-over:** the chart defaults `PGHOST` to `<fullname>-db-rw`. To point the app at the restored Cluster set `postgres.host` in `chart/values.yaml`:
 
 ```yaml
-env:
-  - {name: PGHOST, value: web-db-restored-rw}
+postgres:
+  host: web-db-restored-rw
 ```
 
-Verify the app works, then remove the old Cluster from manifests and revert the `env` override. Both Clusters count against your quota while they coexist; see "Restoring" in `databases.md` via the `lp-platform` skill for the full details.
+Verify the app works. Only then remove the original Cluster (`web-db`) and its ObjectStore/ScheduledBackup from manifests, and clear `postgres.host` to let the chart rebuild its own Cluster from scratch on the next deploy. Both Clusters count against your quota while they coexist; see "Restoring" in `databases.md` via the `lp-platform` skill for quota details.
 
 For a **volume restore** (platform daily snapshots, not database-level), write to support: tenant name, namespace, PVC name, and the point in time you need. See "Requests" in `support.md` via the `lp-platform` skill.
 

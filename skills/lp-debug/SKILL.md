@@ -1,6 +1,13 @@
 ---
 name: lp-debug
-description: Use when an app deployed to Launchpad is not working as expected: pods missing, crashing, stuck Pending, failing to sync, or when you need to interpret an error message from Argo CD or Kubernetes. Walks through Application sync status, ReplicaSet events, namespace events and pod logs using the read-only MCP server, then maps messages to docs/troubleshooting.md via lp-platform. Use lp-deploy to fix a deployment issue, lp-database when the problem is a CNPG cluster.
+description: >-
+  Use when an app deployed to Launchpad is not working as expected: pods
+  missing, crashing, stuck Pending, failing to sync, or when you need to
+  interpret an error message from Argo CD or Kubernetes. Walks through
+  Application sync status, ReplicaSet events, namespace events and pod logs
+  using the read-only MCP server, then maps messages to docs/troubleshooting.md
+  via lp-platform. Use lp-deploy to fix a deployment issue, lp-database when
+  the problem is a CNPG cluster.
 ---
 
 # lp-debug
