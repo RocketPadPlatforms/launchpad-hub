@@ -26,7 +26,7 @@ bash <skill-dir>/scripts/advisories.sh <work>/components.tsv <work>/osv
 `advisories.sh` takes at most 500 packages. With more, split the list (`split -l 500 <work>/components.tsv <work>/components-part-`) and run it once per part into its own directory (`<work>/osv-aa`, ...).
 
 - `advisories.tsv`: every advisory affecting the pinned version, with aliases (CVE IDs), severity, fixed versions and the advisory's workaround text. Read it with `grep`/`awk` slices per package.
-- `unknown.tsv`: OSV does not know the package. Usually the project's own module or a private package: list private ones under "Not checked" (no public advisory source).
+- `unknown.tsv`: OSV does not know the package. Usually the project's own module or a private package: list private ones under "Not checked" (no public advisory source). For packages named `github.com/<owner>/<repo>/...` (Go modules), the script also loads the repository's public advisory page `https://github.com/<owner>/<repo>/security/advisories` (a web page, no API, only the repository name is sent) and records the count in `github_advisories`: `0` means none published, a number means review the listed `ids`, `error` means the page did not load (list under "Not checked").
 - `errors.tsv` and exit code 3 (OSV unreachable): list under "Not checked". Exit code 2 names the line OSV rejected: fix it and re-run; fetched advisories are reused.
 
 The language runtime itself (Node.js, Python, the JVM) comes with the base image: `image-cves.md` covers it.
