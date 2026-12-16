@@ -41,10 +41,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # reads tenant and appDomain from launchpad.yaml and the chart's values.yaml
+      # checks the whole repository (default args "."): chart/ is rendered as a Helm chart,
+      # with tenant and appDomain from launchpad.yaml.
+      # Teams that pin actions by SHA set the version input (see docs/lp-check.md in the hub).
       - uses: RocketPadPlatforms/launchpad-hub/lp-check@vX.Y.Z # set to the hub release you use
         with:
-          args: chart
           # only for private repositories your chart or Applications read
           repo-token: ${{ secrets.LAUNCHPAD_REPO_TOKEN }}
 
@@ -63,12 +64,26 @@ jobs:
         # ghcr.io needs a lowercase name; the tag is the 7-character commit hash
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # scan exactly what is pushed: the push below reuses these layers from the builder cache
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ${{ steps.name.outputs.image }}
+      - name: Scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.name.outputs.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push
+      - name: Push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

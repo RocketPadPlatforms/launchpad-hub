@@ -43,7 +43,7 @@ Argo CD Applications in the input are followed: `lp-check` clones their sources,
 
 What to pass depends on the repository:
 
-- **App repository or chart**: `.`, the whole repository.
+- **App repository or chart**: `.`, the whole repository. A directory in it with a `Chart.yaml`, such as `chart/`, is rendered as a Helm chart.
 - **Tenant repository** (Applications plus their manifests, see [Repository layout](deploying-apps.md#repository-layout)): the Applications only, for example `apps/*/application.yaml`. Their manifests are read through the Applications, with the right namespace and Helm values; passing `.` would read them a second time on their own and report every finding twice.
 
 ```sh
