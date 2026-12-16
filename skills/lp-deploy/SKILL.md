@@ -1,6 +1,12 @@
 ---
 name: lp-deploy
-description: Use when setting up or changing how an app is deployed to Launchpad: Dockerfile, Helm chart, CI, tenant-repo Application, secrets, releases, custom domains, or the Launchpad section of AGENTS.md. Covers a new app from scratch, releasing and rolling back, sealing and rotating secrets, private repository credentials and adding a custom domain. Read lp-platform first for platform facts; use lp-debug when something already deployed misbehaves.
+description: >-
+  Use when setting up or changing how an app is deployed to Launchpad:
+  Dockerfile, Helm chart, CI, tenant-repo Application, secrets, releases,
+  custom domains, or the Launchpad section of AGENTS.md. Covers a new app from
+  scratch, releasing and rolling back, sealing and rotating secrets, private
+  repository credentials and adding a custom domain. Read lp-platform first for
+  platform facts; use lp-debug when something already deployed misbehaves.
 ---
 
 # lp-deploy

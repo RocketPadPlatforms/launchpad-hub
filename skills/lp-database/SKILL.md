@@ -1,6 +1,12 @@
 ---
 name: lp-database
-description: Use when adding, configuring or troubleshooting a PostgreSQL database on Launchpad via the web-stateful Helm starter: enabling the CNPG Cluster, sealing credentials and S3 backup keys, sizing the quota, choosing a storage class, or requesting a restore. Never use when the database does not exist yet and the app does not use the web-stateful starter — use lp-deploy to set up the chart first.
+description: >-
+  Use when adding, configuring or troubleshooting a PostgreSQL database on
+  Launchpad via the web-stateful Helm starter: enabling the CNPG Cluster,
+  sealing credentials and S3 backup keys, sizing the quota, choosing a storage
+  class, or requesting a restore. Never use when the database does not exist yet
+  and the app does not use the web-stateful starter — use lp-deploy to set up
+  the chart first.
 ---
 
 # lp-database

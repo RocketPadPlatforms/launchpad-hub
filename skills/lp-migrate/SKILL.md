@@ -1,6 +1,11 @@
 ---
 name: lp-migrate
-description: Use when moving an app from Docker Compose, Heroku, Render or a similar platform to Launchpad: pick the right starter, map each service to a Kubernetes resource, wire the database through lp-database, check what does not fit the platform, and hand the result to lp-deploy. Use lp-deploy for apps already on Launchpad that need deployment changes.
+description: >-
+  Use when moving an app from Docker Compose, Heroku, Render or a similar
+  platform to Launchpad: pick the right starter, map each service to a
+  Kubernetes resource, wire the database through lp-database, check what does
+  not fit the platform, and hand the result to lp-deploy. Use lp-deploy for
+  apps already on Launchpad that need deployment changes.
 ---
 
 # lp-migrate

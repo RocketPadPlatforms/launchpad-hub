@@ -1,6 +1,12 @@
 ---
 name: lp-platform
-description: Use when working on an app or tenant repo for the Launchpad platform and you need to know what the platform offers, forbids or expects: quota limits, staging vs production setup, how to delete an app safely, or how to raise a limit. Covers quota sizing, namespace lifecycle, PVC retention, and support requests. Pair with lp-deploy when making changes and lp-debug when investigating a live issue.
+description: >-
+  Use when working on an app or tenant repo for the Launchpad platform and you
+  need to know what the platform offers, forbids or expects: quota limits,
+  staging vs production setup, how to delete an app safely, or how to raise a
+  limit. Covers quota sizing, namespace lifecycle, PVC retention, and support
+  requests. Pair with lp-deploy when making changes and lp-debug when
+  investigating a live issue.
 ---
 
 # lp-platform

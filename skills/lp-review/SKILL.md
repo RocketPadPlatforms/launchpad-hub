@@ -1,6 +1,13 @@
 ---
 name: lp-review
-description: Use when asked to review a change, a branch, a pull request or a whole Launchpad app or tenant repository against the project's standards profile in AGENTS.md: configuration and secrets, process lifecycle and shutdown, health probes, logging, the Helm chart and the container image. Gives findings tagged [blocker], [suggestion] or [nit] with the profile ID, file and line. Use lp-security-audit for a full security audit, lp-deploy to set up or fix the deployment itself.
+description: >-
+  Use when asked to review a change, a branch, a pull request or a whole
+  Launchpad app or tenant repository against the project's standards profile in
+  AGENTS.md: configuration and secrets, process lifecycle and shutdown, health
+  probes, logging, the Helm chart and the container image. Gives findings tagged
+  [blocker], [suggestion] or [nit] with the profile ID, file and line. Use
+  lp-security-audit for a full security audit, lp-deploy to set up or fix the
+  deployment itself.
 ---
 
 # lp-review
