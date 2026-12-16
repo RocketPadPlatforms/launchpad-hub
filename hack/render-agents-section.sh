@@ -60,12 +60,20 @@ fi
 section=$(mktemp)
 trap 'rm -f "$section" "$section.out"' EXIT
 render >"$section"
-if grep -q '^<!-- launchpad:begin -->$' "$apply" && grep -q '^<!-- launchpad:end -->$' "$apply"; then
+begin_re=$'^<!-- launchpad:begin -->\r?$'
+end_re=$'^<!-- launchpad:end -->\r?$'
+begins=$(grep -nE "$begin_re" "$apply" | cut -d: -f1 || true)
+ends=$(grep -nE "$end_re" "$apply" | cut -d: -f1 || true)
+if [ -n "$begins$ends" ]; then
+  # anything but one begin line before one end line could swallow the user's text
+  if [ "$(grep -c . <<<"$begins")" != 1 ] || [ "$(grep -c . <<<"$ends")" != 1 ] || [ "$begins" -ge "$ends" ]; then
+    echo "$apply: expected exactly one '<!-- launchpad:begin -->' line before one '<!-- launchpad:end -->' line; fix the markers by hand, file left unchanged" >&2
+    exit 2
+  fi
   # the new text between the markers, nothing after the end marker
-  awk -v sec="$section" '
-    /^<!-- launchpad:begin -->$/ { while ((getline l < sec) > 0) { print l; if (l == "<!-- launchpad:end -->") break }; skip=1; next }
-    /^<!-- launchpad:end -->$/   { skip=0; next }
-    !skip                        { print }
+  awk -v sec="$section" -v b="$begins" -v e="$ends" '
+    NR == b { while ((getline l < sec) > 0) { print l; if (l == "<!-- launchpad:end -->") break } }
+    NR < b || NR > e { print }
   ' "$apply" >"$section.out"
 else
   { cat "$apply"; [ -z "$(tail -c1 "$apply")" ] || echo; echo; cat "$section"; } >"$section.out"
