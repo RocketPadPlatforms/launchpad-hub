@@ -181,7 +181,7 @@ spec:
 - Without `recoveryTarget` it recovers everything archived. To stop at a point in time, uncomment `recoveryTarget` and set an RFC 3339 `targetTime`.
 - `serverName: web-db` is what the old Cluster archived under. The `serverName` under `plugins` (`web-db-restored`) is a different name so the old backups are not overwritten.
 - Leave `bootstrap.recovery` in the restored Cluster: it runs only at creation.
-- Add a `ScheduledBackup` for the restored Cluster with `cluster: {name: web-db-restored}` before retiring the original.
+- Add a `ScheduledBackup` for the restored Cluster with `cluster: {name: web-db-restored}` right after it is healthy.
 
 **Switch-over:** the chart defaults `PGHOST` to `<fullname>-db-rw`. To point the app at the restored Cluster set `postgres.host` in `chart/values.yaml`:
 
@@ -190,7 +190,7 @@ postgres:
   host: web-db-restored-rw
 ```
 
-Verify the app works. Only then remove the original Cluster (`web-db`) and its ObjectStore/ScheduledBackup from manifests, and clear `postgres.host` to let the chart rebuild its own Cluster from scratch on the next deploy. Both Clusters count against your quota while they coexist; see "Restoring" in `databases.md` via the `lp-platform` skill for quota details.
+Verify the app works, then keep `postgres.host` set for as long as you use the restored Cluster. Never clear it again: the app would go back to `web-db-rw`, the old or an empty database. The original Cluster `web-db` stays in the chart: `postgres.enabled: false` would also remove the ObjectStore `web-backup` that the restored Cluster archives to, and the app's PG variables. Both Clusters count against your quota (2.4 CPU / 6Gi together; see "Restoring" in `databases.md` via the `lp-platform` skill). If that is too much, ask support before removing anything.
 
 For a **volume restore** (platform daily snapshots, not database-level), write to support: tenant name, namespace, PVC name, and the point in time you need. See "Requests" in `support.md` via the `lp-platform` skill.
 
