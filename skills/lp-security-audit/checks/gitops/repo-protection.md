@@ -2,7 +2,7 @@
 
 IDs: CICD-SEC-1 Insufficient Flow Control Mechanisms, CICD-SEC-2 Inadequate Identity and Access Management, CICD-SEC-4 Poisoned Pipeline Execution, SC-2, F5.
 
-On Launchpad, a merge to the tenant repo's `main` is a deployment: values and manifests sync on their own, and a release is a commit that changes `targetRevision`. Whoever can write to `main` of the tenant repo, or to the branch an Application tracks in the app repo, can change what runs.
+On Launchpad, a merge to the tenant repo's `main` is a deployment for values and manifests: only those sync on their own. A change to an `application.yaml` (a release that changes `targetRevision`, a new parameter or source) takes effect only when a human applies it with `argocd app create -f ... --upsert`, so the file and the live Application can differ (`applications.md`). Whoever can write to `main` of the tenant repo, or to the branch an Application tracks in the app repo, can change what runs.
 
 ## What to check
 

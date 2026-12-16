@@ -62,8 +62,10 @@ From `summary.tsv`: the app's own image and its base images. Fixable: Critical a
 
 ## Applications (gitops)
 
-| Application | Chart source `targetRevision` | Destination | Sync policy | lp-check |
-|---|---|---|---|---|
+| Application | Chart source `targetRevision` | Destination | Sync policy | lp-check | Live spec = file |
+|---|---|---|---|---|---|
+
+Live spec = file: `yes`, `no (<field>)` or `not compared (live step off)`.
 
 ## Coverage
 

@@ -56,7 +56,7 @@ These rules apply to every `lp-*` skill and are never optional:
    | `gitops` | `checks/app/secrets.md`, `checks/gitops/sealed-secrets.md`, `checks/gitops/applications.md`, `checks/gitops/values-secrets.md`, `checks/gitops/repo-protection.md` |
 
    If your agent can run subagents, dispatch one per check file, all in one batch. Give each: the repo root, `<work>` and `<skill-dir>` as absolute paths, the stack summary, the assumptions list, the inventory, the absolute path of its check file and of `report-template.md`, and the **Never** list above verbatim. Each writes everything it found to `<work>/results/<check>.md` (`<check>` = the check file's name without `.md`; create `<work>/results/` if missing): findings in the template's finding format, its "Not checked" items and any table rows it owns. Its reply is at most about 15 lines: the path of that file, the count of findings per severity and of "Not checked" items, and its top 3 findings, one line each. Without subagents, work through the same check files yourself, one after another, writing the same files.
-5. **Live step** (only if enabled): through the read-only MCP server, read the Application's sync and health status in `tenants-<tenant>`, and the events and recent logs in the app's namespaces `<tenant>-*`. Use them only to confirm or refute repo findings (a refused object, a crash on a missing secret, a stack trace returned to clients, a secret or personal data printed in logs). Quote only the lines you need, redacted.
+5. **Live step** (only if enabled): through the read-only MCP server, read the Application's sync and health status and its live spec in `tenants-<tenant>`, and the events and recent logs in each app namespace, naming it explicitly (`<tenant>-<app>`, from the Applications' destinations): the MCP server cannot list namespaces. Use them only to confirm or refute repo findings (a refused object, a crash on a missing secret, a stack trace returned to clients, a secret or personal data printed in logs). Quote only the lines you need, redacted.
 6. **Report.** Read the files in `<work>/results/` and the live findings, and merge them. A check without its results file goes under "Not checked" (`<check>`: no result) and its coverage rows say so, never "checked, none". Merge: one finding per root cause (keep all evidence), severity by what an attacker gets (see [Severity](#severity)), at least one OWASP or profile ID on every finding, coverage tables complete, "Not checked" complete. Write it following `report-template.md` to `docs/security/YYYY-MM-DD-security-audit.md` in the audited repo. In `app` mode, the image CVE details go to a second file with the same name plus `-image-cves`. Use the first suffix (none, `-2`, `-3`, ...) for which both files are free; never overwrite either. Write the details file unread; `set -C` makes the shell refuse to overwrite:
 
    ```bash
@@ -64,7 +64,7 @@ These rules apply to every `lp-*` skill and are never optional:
    ```
 
    If the image scan failed (no `fixes.md`), the report says "Not scanned: <reason>" and there is no second file. Do not commit.
-7. **Clean up.** `rm -r <work>`. Keep `${TMPDIR:-/tmp}/lp-security-audit/` (downloaded tools and the Trivy cache, reused by later audits). Reply with the report path, the details file path and the top 5 findings.
+7. **Clean up.** `rm -r <work>`. Keep the state dir `${XDG_CACHE_HOME:-$HOME/.cache}/lp-security-audit/` (downloaded tools and the Trivy cache, reused by later audits). If a script refuses that dir (exit 2: not owned by the user, or writable by others), tell the human; never loosen or work around the check. Reply with the report path, the details file path and the top 5 findings.
 
 ## Scripts
 
@@ -72,7 +72,7 @@ Call them as `bash <skill-dir>/scripts/<name>`, in the foreground; `--help` show
 
 | Script | Purpose | Output |
 |---|---|---|
-| `tool.sh <name>` | Path of `trivy`, `gitleaks`, `jq`, `hadolint`, `semgrep`, `zizmor`, `helm`, `yq`: from PATH, Nix if installed, or (trivy, gitleaks, jq, hadolint) a release download checked against its checksums file | path on stdout; exit 1 means not available: list it under "Not checked" with the install hint from stderr |
+| `tool.sh <name>` | Path of `trivy`, `gitleaks`, `jq`, `hadolint`, `semgrep`, `zizmor`, `helm`, `yq`: from PATH, Nix if installed, or (trivy, gitleaks, jq, hadolint) a release download checked against its checksums file, kept in the state dir and re-checked against its hash on every use | path on stdout; exit 1 means not available: list it under "Not checked" with the install hint from stderr; exit 2 means the state dir is unsafe |
 | `advisories.sh <components.tsv> <out-dir>` | OSV advisories for a list of packages in one batch, with fixed versions and workaround text | `advisories.tsv`, `unknown.tsv`, `errors.tsv`; see `checks/app/dependencies.md` |
 | `scan-images.sh <list> <out-dir>` | Vulnerability scan of images through one local Trivy server; uses existing Docker/Podman logins; one scan at a time | `summary.tsv`, `fixes.tsv`, `fixes.md`; set the shell timeout to `0`, it may wait for another scan |
 
