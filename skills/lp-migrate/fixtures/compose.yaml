@@ -4,7 +4,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      DATABASE_URL: "postgres://app:secret@db:5432/app"
+      DATABASE_URL: "postgres://app:changeme@db:5432/app"
       UPLOAD_DIR: /data/uploads
     volumes:
       - uploads:/data/uploads
@@ -16,7 +16,7 @@ services:
     environment:
       POSTGRES_DB: app
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: changeme
     volumes:
       - pgdata:/var/lib/postgresql/data
 
