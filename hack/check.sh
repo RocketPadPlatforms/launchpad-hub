@@ -186,4 +186,28 @@ assert "skills: all seven present" \
   "$(jq -n --arg got "$_sk_found" --arg want "$_sk_expected" '$ARGS.named')" \
   '.got == .want'
 
+# "skills: links stay inside the skill" — every relative Markdown link in SKILL.md and
+# checks/** must resolve to a file inside that skill folder (references/ copies are ok).
+_sk_link_tmp=$(mktemp)
+for _sk_dir in skills/*/; do
+  [ -d "$_sk_dir" ] || continue
+  while IFS= read -r _f; do
+    _fdir=$(dirname "$_f")
+    while IFS= read -r _t; do
+      _res=$(realpath -m "$_fdir/$_t" 2>/dev/null || true)
+      _skabs=$(realpath "$_sk_dir" 2>/dev/null || true)
+      { [ -f "$_res" ] && [[ "$_res" == "$_skabs"/* ]]; } || echo "$_f: $_t"
+    done < <({ grep -ho ']([^)]*)' "$_f" 2>/dev/null || true; } \
+      | sed 's/^](//; s/)$//' \
+      | { grep -Ev '^(https?://|mailto:|#)' || true; } \
+      | sed 's/#.*//' \
+      | { grep -v '^$' || true; })
+  done < <(find "$_sk_dir" -maxdepth 1 -name SKILL.md; find "$_sk_dir" -path '*/checks/*' -name '*.md')
+done >"$_sk_link_tmp" 2>/dev/null || true
+_sk_link_bad=$(jq -R . <"$_sk_link_tmp" | jq -cs . 2>/dev/null || echo '[]')
+rm -f "$_sk_link_tmp"
+assert "skills: links stay inside the skill" \
+  "$(jq -n --argjson bad "$_sk_link_bad" '$ARGS.named')" \
+  '.bad == []'
+
 exit $failed

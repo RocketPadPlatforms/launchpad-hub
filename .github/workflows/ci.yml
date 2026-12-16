@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash hack/check.sh
+      - run: bash hack/test-agents-section.sh
 
   lp-check:
     name: lp-check
@@ -70,9 +71,9 @@ jobs:
           [ -n "$out" ] || { echo "ERROR: empty output from skills --list"; exit 1; }
           expected="lp-platform lp-deploy lp-review lp-security-audit lp-debug lp-database lp-migrate"
           for name in $expected; do
-            echo "$out" | grep -qF "$name" || { echo "ERROR: skill $name not found"; exit 1; }
+            echo "$out" | grep -qxF "$name" || { echo "ERROR: skill $name not found"; exit 1; }
           done
-          count=$(echo "$out" | grep -cE 'lp-[a-z-]+$')
+          count=$(echo "$out" | grep -cxE 'lp-[a-z-]+')
           [ "$count" -eq 7 ] || { echo "ERROR: expected 7 skills, got $count"; exit 1; }
           echo "OK: 7 skills listed"
       - name: Install skills into scratch project

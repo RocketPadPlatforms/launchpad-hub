@@ -3,6 +3,7 @@
 {{- $fullName := include "<CHARTNAME>.fullname" . -}}
 {{- $hostnames := .Values.httpRoute.hostnames -}}
 {{- if not $hostnames }}
+{{- if not .Values.appDomain }}{{ fail "appDomain is required when httpRoute.hostnames is empty" }}{{- end }}
 {{- $hostnames = list (include "<CHARTNAME>.defaultHostname" .) -}}
 {{- end }}
 apiVersion: gateway.networking.k8s.io/v1

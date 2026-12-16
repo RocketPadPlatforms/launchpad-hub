@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests the AGENTS.md update rule of hack/render-agents-section.sh --apply.
-# Usage: skills/lp-deploy/test-overrides.sh (from anywhere in the hub)
+# Usage: hack/test-agents-section.sh (from anywhere in the hub)
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/.."
 failed=0
 render=hack/render-agents-section.sh
 

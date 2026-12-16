@@ -24,7 +24,7 @@ helm create web --starter "$(realpath <hub>/starters/web)" && mv web chart
 
 `starters/web` is a stateless web app; `starters/web-stateful` adds an optional volume and an optional CloudNativePG database (see [Databases](databases.md)). Both meet [Workload requirements](workload-requirements.md) as they are: restricted security context (PLT-1, IMG-3), memory request = limit (PLT-3, RES), no kinds the platform refuses (PLT-4), an `HTTPRoute` on your tenant's `ListenerSet` (PLT-5), a disabled service account token (SA), readiness and liveness probes (PRB), and a deterministic render (PLT-8).
 
-Set `tenant` and `appDomain` in `chart/values.yaml`. Secrets are referenced by name only, through `existingSecret` (F3); see [Secrets](secrets.md).
+Set `tenant` and `appDomain` in `chart/values.yaml`. Set `podSecurityContext.runAsUser`, `runAsGroup` and `fsGroup` to the numeric user of your image (the snippet uses `10001`). Secrets are referenced by name only, through `existingSecret` (F3); see [Secrets](secrets.md).
 
 ## CI
 

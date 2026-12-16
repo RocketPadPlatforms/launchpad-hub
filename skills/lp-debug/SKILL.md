@@ -1,13 +1,6 @@
 ---
 name: lp-debug
-description: >-
-  Use when an app deployed to Launchpad is not working as expected: pods
-  missing, crashing, stuck Pending, failing to sync, or when you need to
-  interpret an error message from Argo CD or Kubernetes. Walks through
-  Application sync status, ReplicaSet events, namespace events and pod logs
-  using the read-only MCP server, then maps messages to docs/troubleshooting.md
-  via lp-platform. Use lp-deploy to fix a deployment issue, lp-database when
-  the problem is a CNPG cluster.
+description: Use when an app deployed to Launchpad is not working as expected: pods missing, crashing, stuck Pending, failing to sync, or when you need to interpret an error message from Argo CD or Kubernetes. Walks through Application sync status, ReplicaSet events, namespace events and pod logs using the read-only MCP server, then maps messages to docs/troubleshooting.md via lp-platform. Use lp-deploy to fix a deployment issue, lp-database when the problem is a CNPG cluster.
 ---
 
 # lp-debug
@@ -33,21 +26,21 @@ Work through the steps in order. Stop at the first step that shows the cause; qu
 
 Ask the MCP server for the Application in `tenants-acme`. Check:
 
-- **Sync status.** `OutOfSync` means what is running differs from Git. A sync error message names the refused resource and reason; see [Syncing and Argo CD](references/troubleshooting.md#syncing-and-argo-cd).
+- **Sync status.** `OutOfSync` means what is running differs from Git. A sync error message names the refused resource and reason; see "Syncing and Argo CD" in `troubleshooting.md` via the `lp-platform` skill.
 - **Health status.** `Progressing` means pods are not ready yet. `Degraded` means at least one resource is unhealthy; expand the resource tree.
 
 If the Application shows `Synced` and `Healthy`, the platform considers it running. Jump to [pod logs](#4-pod-logs) when the app misbehaves at the application level.
 
 ### 2. Newest ReplicaSet — `FailedCreate`
 
-When a Deployment is `Progressing` or `Degraded`, open the newest ReplicaSet of that Deployment in `acme-web` through the MCP server and read its events. A `FailedCreate` event names the reason the platform refused to create pods. Common causes:
+When a Deployment is `Progressing` or `Degraded`, open the newest ReplicaSet of that Deployment in `acme-web` through the MCP server and read its events. A `FailedCreate` event names the reason the platform refused to create pods. Common causes and their fixes are in "Pods that are not created or do not start" in `troubleshooting.md` via the `lp-platform` skill:
 
-| `FailedCreate` message fragment | Cause | See |
-|---|---|---|
-| `exceeded quota: … limits.cpu` or `limits.memory` | Pod limits exceed the remaining quota; rolling updates need room for a second set | [troubleshooting.md — Pods](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start) |
-| `memory max limit to request ratio … is 1` | Memory request ≠ limit | [troubleshooting.md — Pods](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start) |
-| `violates PodSecurity "restricted"` | Missing or wrong `securityContext` | [troubleshooting.md — Pods](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start) |
-| `exceeded quota: … count/jobs.batch` | Old Jobs not cleaned up | [troubleshooting.md — Pods](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start) |
+| `FailedCreate` message fragment | Cause |
+|---|---|
+| `exceeded quota: … limits.cpu` or `limits.memory` | Pod limits exceed the remaining quota; rolling updates need room for a second set |
+| `memory max limit to request ratio … is 1` | Memory request ≠ limit |
+| `violates PodSecurity "restricted"` | Missing or wrong `securityContext` |
+| `exceeded quota: … count/jobs.batch` | Old Jobs not cleaned up |
 
 The `FailedCreate` event is on the ReplicaSet, not on the Deployment. For a StatefulSet, DaemonSet or Job the event is on the resource itself.
 
@@ -59,19 +52,19 @@ Ask for all events in `acme-web`. This surfaces:
 - `ImagePullBackOff` or `ErrImagePull` — wrong image name, tag or missing pull secret.
 - `CrashLoopBackOff` — the container exits; read the logs.
 
-See [Reading events](references/observing-and-debugging.md#reading-events).
+See "Reading events" in `observing-and-debugging.md` via the `lp-platform` skill.
 
 ### 4. Pod logs
 
-Ask for the logs of the failing pod in `acme-web`. Read the last lines before the crash. Common signals:
+Ask for the logs of the failing pod in `acme-web`. Read the last lines before the crash. Common signals (see `troubleshooting.md` via `lp-platform`):
 
-- `permission denied` on port 80 or a file → root image or wrong port; see [troubleshooting.md](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start).
-- Kubernetes API timeouts or leader election errors → API is unreachable; see [troubleshooting.md](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start).
-- Connection refused on port 25 → SMTP port blocked; see [troubleshooting.md](references/troubleshooting.md#pods-that-are-not-created-or-do-not-start).
+- `permission denied` on port 80 or a file → root image or wrong port.
+- Kubernetes API timeouts or leader election errors → API is unreachable.
+- Connection refused on port 25 → SMTP port blocked.
 
 ## Known MCP quirk: "Resource not found in cluster"
 
-Opening a resource in Argo CD can show `Resource not found in cluster: <name>` and its logs do not load. The resource exists and runs; this is a known platform-side issue. Use the MCP server to read logs, events and state instead of Argo CD's UI for the affected resource. See [Known issue](references/observing-and-debugging.md#known-issue-resource-not-found-in-cluster).
+Opening a resource in Argo CD can show `Resource not found in cluster: <name>` and its logs do not load. The resource exists and runs; this is a known platform-side issue. Use the MCP server to read logs, events and state instead of Argo CD's UI for the affected resource. See "Known issue: Resource not found in cluster" in `observing-and-debugging.md` via the `lp-platform` skill.
 
 ## What the MCP server cannot do
 
@@ -79,11 +72,11 @@ Opening a resource in Argo CD can show `Resource not found in cluster: <name>` a
 - It cannot read Secrets: values in Secrets are not visible. Never ask for or paste secret values.
 - It cannot open a shell, forward ports or show live CPU/memory usage. Debug through logs and events only.
 
-See [What you cannot do](references/observing-and-debugging.md#what-you-cannot-do).
+See "What you cannot do" in `observing-and-debugging.md` via the `lp-platform` skill.
 
 ## When to write a support request
 
-Write to support (see [references/support.md#requests](references/support.md#requests)) when:
+Write to support (see "Requests" in `support.md` via the `lp-platform` skill) when:
 
 - Pods stay `Pending` and the event says the platform has no capacity (not a quota issue — the quota blocks creation before scheduling).
 - You need a quota raise: include tenant name, the limit (CPU, memory, storage, pods), the value needed and a short reason.

@@ -31,7 +31,7 @@ The skills are self-contained: each one carries copies of the pages and files it
 | `lp-review` | Reviewing a change in an app or tenant repository against the standards profile. |
 | `lp-security-audit` | A security audit of an app repository (secrets, dependencies, code, Dockerfile, image, CI) or a tenant repository (SealedSecrets, Applications). |
 | `lp-debug` | Finding out why a deployed app misbehaves, through the MCP server: Application health, events, logs. |
-| `lp-database` | PostgreSQL with CloudNativePG from the `web-stateful` starter: credentials, backups, quota, storage class, restore requests. |
+| `lp-database` | PostgreSQL with CloudNativePG from the `web-stateful` starter: credentials, backups, quota, storage class, self-service restore. |
 | `lp-migrate` | Moving an existing app (for example from docker-compose) to Launchpad, and spotting what does not fit. |
 
 Every skill follows the same rules: it reads `AGENTS.md` and `launchpad.yaml` first, reads the live state only through the read-only MCP server, never asks for or handles secret values (it gives you the `kubeseal` command to run yourself), and runs [lp-check](lp-check.md) before it calls a change done.

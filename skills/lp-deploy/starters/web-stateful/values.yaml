@@ -90,8 +90,11 @@ podDisruptionBudget:
 # Never put secret values directly in values files.
 existingSecret: ""
 
+# Non-secret environment variables (F3). For secrets use existingSecret above.
+env: []
+
 # Persistent volume for application data (F6, storage.md).
-# When enabled: strategy becomes Recreate and autoscaling is disabled.
+# When enabled: strategy becomes Recreate, autoscaling is disabled, replicaCount must be 1.
 # The PVC is annotated Prune=false to protect data on sync.
 persistence:
   enabled: false
@@ -102,7 +105,7 @@ persistence:
 # Optional CNPG PostgreSQL database (databases.md).
 # Quota cost: 2 instances ≈ 1.2 CPU / 3Gi limits including backup sidecars.
 # Credentials and S3 keys are SealedSecrets in the tenant repo under
-# apps/<app>/manifests/; see docs/secrets.md for sealing instructions.
+# apps/<app>/manifests/; see https://github.com/RocketPadPlatforms/launchpad-hub/blob/main/docs/secrets.md
 postgres:
   enabled: false
   instances: 2

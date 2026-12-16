@@ -1,11 +1,6 @@
 ---
 name: lp-migrate
-description: >-
-  Use when moving an app from Docker Compose, Heroku, Render or a similar
-  platform to Launchpad: pick the right starter, map each service to a
-  Kubernetes resource, wire the database through lp-database, check what does
-  not fit the platform, and hand the result to lp-deploy. Use lp-deploy for
-  apps already on Launchpad that need deployment changes.
+description: Use when moving an app from Docker Compose, Heroku, Render or a similar platform to Launchpad: pick the right starter, map each service to a Kubernetes resource, wire the database through lp-database, check what does not fit the platform, and hand the result to lp-deploy. Use lp-deploy for apps already on Launchpad that need deployment changes.
 ---
 
 # lp-migrate
@@ -29,14 +24,14 @@ Before mapping anything, flag items that the platform does not support. Read `fi
 
 | Flag if you see | Reason | Alternative |
 |---|---|---|
-| Image runs as root (no `USER` directive, or `USER root`) | Pod Security `restricted` refuses root pods | Rebuild with a non-root user; see [references/workload-requirements.md](references/workload-requirements.md#root-and-non-root-images) |
+| Image runs as root (no `USER` directive, or `USER root`) | Pod Security `restricted` refuses root pods | Rebuild with a non-root user; see "Root and non-root images" in `workload-requirements.md` via `lp-platform` |
 | File upload endpoint accepting > 1 MiB | Gateway returns `413` | Accept pre-signed S3 URLs; upload directly to object storage |
 | Code that calls the Kubernetes API | API is unreachable from pods | Use a database or Redis for leader election; expose endpoints as env vars |
 | SMTP on port 25 | Port 25 is blocked outbound | Use a transactional email provider on port 587 or 465 |
 | `ReadWriteMany` volumes, shared mounts across pods | Not available | Store shared state in PostgreSQL or object storage |
 | TCP or UDP routes, `GRPCRoute`, `TCPRoute`, `TLSRoute` | Only `HTTPRoute` is accepted | gRPC works over HTTP/2 with an `HTTPRoute`; raw TCP/UDP is not a fit |
 
-See [references/fit.md](references/fit.md) for the full checklist and alternatives. Stop and tell the human if any hard limit applies before continuing.
+See `fit.md` via the `lp-platform` skill for the full checklist and alternatives. Stop and tell the human if any hard limit applies before continuing.
 
 ## Step 2: Pick the starter
 
@@ -66,13 +61,13 @@ A `postgres` or `db` Compose service becomes a CNPG `Cluster` through `postgres.
 A named volume in Compose with no driver (local disk) maps to `persistence.enabled: true` in the `web-stateful` chart. Set `persistence.size` and `persistence.mountPath` to match the original mount.
 
 - Only `ReadWriteOnce` volumes are available; no `ReadWriteMany`.
-- Keep `replicaCount: 1` and `strategy: Recreate` (the chart enforces this when persistence is on).
+- Keep `replicaCount: 1` (the chart enforces this when persistence is on).
 
 ### Environment variables → values or SealedSecret
 
 | Source | Destination |
 |---|---|
-| Non-secret config (`NODE_ENV`, `LOG_LEVEL`, …) | `extraEnv` or plain values in `chart/values.yaml` |
+| Non-secret config (`NODE_ENV`, `LOG_LEVEL`, …) | `env` list in `chart/values.yaml` |
 | Secrets (`DATABASE_URL`, API keys, …) | `existingSecret` in values + a `SealedSecret` in the tenant repo; use `lp-deploy` to seal |
 
 Never put secret values in a values file or in the chart. See `lp-deploy` → Secrets.
@@ -87,4 +82,4 @@ Once the mapping is clear and no hard limits block the migration:
 4. Add the Argo CD Application and tenant-repo layout per `lp-deploy` → Workflow.
 5. Run `lp-check`.
 
-The first deploy can include a database migration Job in `apps/web/manifests/` that runs `migrate` against `db-rw` before the Deployment rolls out, using the same `existingSecret` credentials.
+For database migrations: either run them at app start (before the server binds), or add a Job in `apps/web/manifests/` that connects to `<fullname>-db-rw` (e.g. `web-db-rw` for app `web`) using the same `existingSecret` credentials. A Job that must run before the Deployment rolls out needs an Argo CD sync wave (`argocd.argoproj.io/sync-wave: "-1"` on the Job) or a `PreSync` hook (`argocd.argoproj.io/hook: PreSync`); without one, Job and Deployment start in the same wave. Running migrations at app start is simpler and avoids the hook entirely.

@@ -89,6 +89,9 @@ podDisruptionBudget:
 # Never put secret values directly in values files.
 existingSecret: ""
 
+# Non-secret environment variables (F3). For secrets use existingSecret above.
+env: []
+
 volumes: []
 volumeMounts: []
 

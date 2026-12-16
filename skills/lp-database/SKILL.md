@@ -1,12 +1,6 @@
 ---
 name: lp-database
-description: >-
-  Use when adding, configuring or troubleshooting a PostgreSQL database on
-  Launchpad via the web-stateful Helm starter: enabling the CNPG Cluster,
-  sealing credentials and S3 backup keys, sizing the quota, choosing a storage
-  class, or requesting a restore. Never use when the database does not exist yet
-  and the app does not use the web-stateful starter — use lp-deploy to set up
-  the chart first.
+description: "Use when adding, configuring or troubleshooting a PostgreSQL database on Launchpad via the web-stateful Helm starter: enabling the CNPG Cluster, sealing credentials and S3 backup keys, sizing the quota, choosing a storage class, or restoring. Requires a chart from the web-stateful starter; use lp-deploy to set up the chart first. Never use for apps not based on the web-stateful starter."
 ---
 
 # lp-database
@@ -73,7 +67,7 @@ spec:
     type: kubernetes.io/basic-auth
 ```
 
-Name and namespace are part of the encryption. If either differs from what was sealed, the Secret will not appear; see [references/troubleshooting.md](references/troubleshooting.md#secrets).
+Name and namespace are part of the encryption. If either differs from what was sealed, the Secret will not appear; see "Secrets" in `troubleshooting.md` via the `lp-platform` skill.
 
 ## Enabling backups
 
@@ -87,8 +81,10 @@ postgres:
     retention: 30d
     destinationPath: s3://your-bucket/web
     endpointURL: https://s3.example.org
-    s3Secret: web-db-s3        # name of the S3 SealedSecret — required when backup.enabled
+    s3Secret: web-db-s3        # required when backup.enabled
 ```
+
+Both `s3Secret` and `destinationPath` are required when `backup.enabled: true`; the chart fails to render without them.
 
 ### Sealing the S3 Secret
 
@@ -118,7 +114,7 @@ spec:
     ACCESS_SECRET_KEY: AgAx7m2...
 ```
 
-See [references/databases.md#backups](references/databases.md#backups) for the full ObjectStore and ScheduledBackup structure the chart creates.
+See "Backups" in `databases.md` via the `lp-platform` skill for the full ObjectStore and ScheduledBackup structure the chart creates.
 
 ## Quota math
 
@@ -131,7 +127,7 @@ Each CNPG instance uses **500m CPU + 1Gi memory** for PostgreSQL. When backup is
 | 1 instance, no backup | 500m | 1Gi |
 | 1 instance + backup | 600m | 1.5Gi |
 
-These are in addition to the app pod and any other workloads in `acme-staging` and `acme-prod` — both namespaces share one quota. Check the remaining quota through the MCP server: "Show the ResourceQuota in acme-web." If the sum of `maxReplicas × limits` plus database sidecars exceeds the quota, write a support request before deploying; see [references/support.md#requests](references/support.md#requests).
+These are in addition to the app pod and any other workloads in all `acme-*` namespaces — all share one quota. Check the remaining quota through the MCP server: "Show the ResourceQuota in acme-web." If the sum of `maxReplicas × limits` plus database sidecars exceeds the quota, write a support request before deploying; see "Requests" in `support.md` via the `lp-platform` skill.
 
 ## Storage class: `longhorn-local` vs `longhorn-replicated`
 
@@ -140,13 +136,58 @@ These are in addition to the app pod and any other workloads in `acme-staging` a
 | 2 or more | `longhorn-local` | PostgreSQL keeps a copy on every instance; local disk has lower write overhead |
 | 1 | `longhorn-replicated` | No second PostgreSQL copy; the volume needs its own replica |
 
-The chart sets the storage class automatically based on `postgres.instances`. See [references/databases.md#storage](references/databases.md#storage).
+The chart sets the storage class automatically based on `postgres.instances`. See "Storage" in `databases.md` via the `lp-platform` skill.
 
 ## Restoring
 
-CloudNativePG restores into a **new** Cluster, not an existing one. A restore is a support request: write to ops with your tenant name, the namespace, the database name and the point in time you need. See [references/support.md#requests](references/support.md#requests) and [references/databases.md#restoring](references/databases.md#restoring) for the full procedure.
+CloudNativePG restores into a **new** Cluster. Add a second Cluster with `bootstrap.recovery` in a new manifest, using the chart's naming conventions. For app `web` with `existingSecret: web-db`:
 
-Alternatively, follow the docs to add a second `Cluster` with `bootstrap.recovery` yourself, point your app at the new `db-restored-rw` Service, verify, and remove the old Cluster. Both Clusters count against your quota while they coexist.
+- The archived name (`barmanObjectName`) in the chart is `<fullname>-backup` (e.g. `web-backup`).
+- The original Cluster is named `<fullname>-db` (e.g. `web-db`).
+
+Add `apps/web/manifests/db-restore.yaml`:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: web-db-restored, namespace: acme-web}
+spec:
+  instances: 2
+  stopDelay: 60
+  smartShutdownTimeout: 30
+  storage: {storageClass: longhorn-local, size: 10Gi}
+  affinity: {podAntiAffinityType: required}
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: 500m, memory: 1Gi}
+  bootstrap:
+    recovery:
+      source: origin
+      database: app
+      owner: app
+      secret: {name: web-db}
+      # recoveryTarget: {targetTime: "2026-12-11T09:30:00Z"}
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: web-backup, serverName: web-db}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: {barmanObjectName: web-backup, serverName: web-db-restored}
+```
+
+The chart wires `PGHOST` to `<fullname>-db-rw` (e.g. `web-db-rw`). To point the app at the restored Cluster, change `postgres.existingSecret` to a new secret name or add a `fullnameOverride` — the simplest approach is to set `fullnameOverride: web` and rename the restore Cluster to `web-db` once verified. Alternatively, patch `PGHOST` via `env` in values.yaml while restoring:
+
+```yaml
+env:
+  - {name: PGHOST, value: web-db-restored-rw}
+```
+
+Verify the app works, then remove the old Cluster from manifests and revert the `env` override. Both Clusters count against your quota while they coexist; see "Restoring" in `databases.md` via the `lp-platform` skill for the full details.
+
+For a **volume restore** (platform daily snapshots, not database-level), write to support: tenant name, namespace, PVC name, and the point in time you need. See "Requests" in `support.md` via the `lp-platform` skill.
 
 ## Connecting from your app
 
