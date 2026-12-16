@@ -23,12 +23,13 @@ already in <out-dir>/raw/ are reused, so re-running only scans what's missing.
 References to the same image (same @sha256 digest, or the same name with or
 without docker.io/library/) are scanned once; each reference keeps its rows.
 
-Only one scan runs at a time across audits: a second call waits for the
-lock ${TMPDIR:-/tmp}/lp-security-audit/trivy-cache.lock. Run it in the
-foreground without a shell timeout.
+The Trivy cache lives in the state dir from "tool.sh --state-dir"
+(${XDG_CACHE_HOME:-$HOME/.cache}/lp-security-audit). Only one scan runs
+at a time: a second call waits for the lock trivy-cache.lock there. Run it
+in the foreground without a shell timeout.
 
-Exit codes: 0 done, 1 trivy not available, 2 bad arguments,
-3 Trivy server did not start.
+Exit codes: 0 done, 1 trivy not available, 2 bad arguments, unsafe state
+dir or lock not takeable, 3 Trivy server did not start.
 EOF
 }
 
@@ -39,8 +40,9 @@ out=$2
 here=$(cd "$(dirname "$0")" && pwd)
 trivy=$(bash "$here/tool.sh" trivy) || exit 1
 
-# Kept between audits: vulnerability DB, Java DB and analysed layers.
-state=${TMPDIR:-/tmp}/lp-security-audit
+# Kept between audits: vulnerability DB, Java DB and analysed layers, in the
+# state dir that tool.sh checked (owned by this user, mode 700).
+state=$(bash "$here/tool.sh" --state-dir) || exit 2
 cache=$state/trivy-cache
 lock=$state/trivy-cache.lock
 # shortcut: fixed port and shared cache, so scans are serialised by the lock;
@@ -89,6 +91,10 @@ trap 'exit 143' TERM
 
 waited=0
 until mkdir "$lock" 2>/dev/null; do
+  if [ ! -d "$lock" ] || [ ! -O "$lock" ]; then
+    echo "scan-images: cannot take the scan lock $lock (not creatable or not owned by $(id -un))" >&2
+    exit 2
+  fi
   owner=$(cat "$lock/owner.pid" 2>/dev/null || true)
   # Alive means the PID still runs scan-images (not a reused PID); ps needs no
   # signal permission, so other sandboxes' scans count as alive too.
@@ -106,14 +112,14 @@ until mkdir "$lock" 2>/dev/null; do
       kill "$old" 2>/dev/null || true
       while kill -0 "$old" 2>/dev/null; do sleep 1; done
     fi
-    rm -rf "$lock"
+    rm -rf "$lock" || { echo "scan-images: cannot remove stale lock $lock" >&2; exit 2; }
     continue
   fi
   sleep 5
   waited=$((waited + 5))
 done
 owned=1
-echo $$ >"$lock/owner.pid"
+echo $$ >"$lock/owner.pid" || { echo "scan-images: cannot write $lock/owner.pid" >&2; exit 2; }
 
 # --- logins -----------------------------------------------------------------
 # Trivy reads only one login file, so each one gets its own pass. The file is

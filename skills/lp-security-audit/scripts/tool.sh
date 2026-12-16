@@ -5,6 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: bash tool.sh <name>
+       bash tool.sh --state-dir
 
 Print the absolute path of a usable <name> binary on stdout.
 Order: PATH, then Nix if it is installed (optional), then a release
@@ -15,10 +16,16 @@ Names: trivy gitleaks jq hadolint semgrep zizmor helm yq
 
 Downloads take the newest stable release that is at least 7 days old
 (override: LP_AUDIT_MIN_RELEASE_AGE_DAYS), check its SHA256 against the
-release's checksums file and keep it in ${TMPDIR:-/tmp}/lp-security-audit/tools/.
+release's checksums file and keep it, with its hash, in the state dir.
+A kept binary is used again only if its hash still matches.
+
+--state-dir prints the state dir for downloaded tools and the Trivy
+cache: ${XDG_CACHE_HOME:-$HOME/.cache}/lp-security-audit, created with
+mode 700. It is refused if it is not owned by the current user or is
+writable by group or others.
 
 Exit codes: 0 found, 1 not available (reason and install hint on stderr),
-2 unknown name.
+2 unknown name or unsafe state dir.
 Example: "$(bash tool.sh trivy)" --version
 EOF
 }
@@ -28,10 +35,31 @@ die() {
   exit 1
 }
 
+# Print the state dir after checking that only the current user can write it.
+state_dir() {
+  local d=${XDG_CACHE_HOME:-$HOME/.cache}/lp-security-audit
+  mkdir -p "$(dirname "$d")"
+  [ -e "$d" ] || mkdir -m 700 "$d" || { echo "tool.sh: cannot create state dir $d" >&2; exit 2; }
+  if [ -L "$d" ] || [ ! -d "$d" ] || [ ! -O "$d" ]; then
+    echo "tool.sh: refusing state dir $d: not a directory owned by $(id -un)" >&2
+    exit 2
+  fi
+  if [ -n "$(find "$d" -maxdepth 0 \( -perm -020 -o -perm -002 \))" ]; then
+    echo "tool.sh: refusing state dir $d: writable by group or others (fix: chmod 700 '$d')" >&2
+    exit 2
+  fi
+  echo "$d"
+}
+
+sha256() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
 [ $# -eq 1 ] || { usage >&2; exit 2; }
 name=$1
 case $name in
   -h | --help) usage; exit 0 ;;
+  --state-dir) state_dir; exit 0 ;;
   trivy | gitleaks | jq | hadolint | semgrep | zizmor) attr=$name ;;
   yq) attr=yq-go ;;
   helm) attr=kubernetes-helm ;;
@@ -97,9 +125,12 @@ case $name in
 esac
 base=https://github.com/$repo/releases/download/$tag
 
-tools=${TMPDIR:-/tmp}/lp-security-audit/tools
+tools=$(state_dir)/tools
 dest=$tools/$name-$v
-if [ -x "$dest/$name" ]; then
+# A kept binary is used only if it still has the hash recorded when it was verified.
+if [ -e "$dest/$name" ]; then
+  [ -s "$dest/$name.sha256" ] && [ "$(sha256 "$dest/$name")" = "$(cat "$dest/$name.sha256")" ] ||
+    die "kept binary $dest/$name does not match its recorded hash; delete $dest and run again"
   echo "$dest/$name"
   exit 0
 fi
@@ -111,19 +142,16 @@ trap 'rm -rf "$tmp"' EXIT
 curl -sfL -o "$tmp/$asset" "$base/$asset" || die "download failed: $base/$asset"
 curl -sfL -o "$tmp/sums" "$base/$sums" || die "download failed: $base/$sums"
 want=$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "$tmp/sums")
-if command -v sha256sum >/dev/null; then
-  got=$(sha256sum "$tmp/$asset" | cut -d' ' -f1)
-else
-  got=$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)
-fi
+got=$(sha256 "$tmp/$asset")
 [ -n "$want" ] && [ "$want" = "$got" ] || die "checksum mismatch for $asset"
 
 case $asset in
   *.tar.gz) tar -xzf "$tmp/$asset" -C "$tmp" "$name" || die "$name not found in $asset" ;;
   *) mv "$tmp/$asset" "$tmp/$name" ;; # released as a plain binary
 esac
-chmod +x "$tmp/$name"
+chmod 700 "$tmp/$name"
 mkdir -p "$dest"
+sha256 "$tmp/$name" >"$dest/$name.sha256"
 # rename() is atomic: a parallel run sees either no binary or a complete one.
 mv -f "$tmp/$name" "$dest/$name"
 echo "$dest/$name"
