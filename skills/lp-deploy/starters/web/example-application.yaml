@@ -1,0 +1,42 @@
+# Example Argo CD Application for a web app (see the hub's docs/deploying-apps.md).
+# Copy to apps/<app>/application.yaml in your tenant repo, uncomment and replace
+# <tenant>, <app>, <app-repo-url>, <tenant-repo-url>, <full-commit-sha> and <short-sha>.
+# <short-sha> is the 7-character hash of the same commit: the image tag CI pushed.
+# Every repoURL must be registered for your tenant exactly (same .git suffix, no trailing slash).
+# Applications are not synced from Git; create or update it with:
+#   argocd app create -f apps/<app>/application.yaml --upsert
+#
+# Sources:
+#   1. The app repo at a full commit SHA: the chart in chart/, the image of the same commit.
+#   2. The tenant repo as ref "values": apps/<app>/values.yaml.
+#   3. The tenant repo's apps/<app>/manifests/: SealedSecrets and other plain manifests.
+#
+# apiVersion: argoproj.io/v1alpha1
+# kind: Application
+# metadata:
+#   name: <app>
+#   namespace: tenants-<tenant>
+# spec:
+#   project: <tenant>
+#   destination:
+#     server: https://kubernetes.default.svc
+#     namespace: <tenant>-<app>
+#   sources:
+#     - repoURL: <app-repo-url>
+#       targetRevision: <full-commit-sha>
+#       path: chart
+#       helm:
+#         releaseName: <app>
+#         valueFiles: [$values/apps/<app>/values.yaml]
+#         parameters:
+#           - {name: image.tag, value: <short-sha>}
+#     - repoURL: <tenant-repo-url>
+#       targetRevision: main
+#       ref: values
+#     - repoURL: <tenant-repo-url>
+#       targetRevision: main
+#       path: apps/<app>/manifests
+#   syncPolicy:
+#     automated: {prune: true, selfHeal: true}
+#     syncOptions: [CreateNamespace=true]
+#     retry: {limit: 5, backoff: {duration: 10s, factor: 2, maxDuration: 3m}}

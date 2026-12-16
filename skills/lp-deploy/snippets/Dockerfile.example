@@ -1,0 +1,26 @@
+# Example multi-stage Dockerfile for a Launchpad app, here a Go service.
+# Copy to Dockerfile and snippets/dockerignore to .dockerignore, then adapt the build stage.
+#
+# Pin every base image by digest (IMG-4): look it up with
+#   docker buildx imagetools inspect <image>:<tag>
+# and replace <version> and <digest> below.
+#
+# Never pass secrets through ARG or ENV: both end up in the image (F3). For build-time
+# credentials use RUN --mount=type=secret,id=<name> and docker build --secret.
+
+FROM golang:<version>@sha256:<digest> AS build
+WORKDIR /src
+# lockfiles first, so dependencies are cached and installed at build time only (F2)
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/app .
+
+# minimal base without a shell (IMG-2)
+FROM gcr.io/distroless/static-debian13@sha256:<digest>
+COPY --from=build /out/app /app
+# numeric non-root user (IMG-1), at most 65535 (PLT-2)
+USER 10001
+# plain HTTP on a port >= 1024; TLS ends at the gateway (F7)
+EXPOSE 8080
+ENTRYPOINT ["/app"]

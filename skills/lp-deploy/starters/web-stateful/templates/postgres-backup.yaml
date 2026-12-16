@@ -1,0 +1,48 @@
+{{- if and .Values.postgres.enabled .Values.postgres.backup.enabled }}
+{{- if not .Values.postgres.backup.s3Secret }}{{ fail "postgres.backup.s3Secret is required when backup is enabled" }}{{- end }}
+{{- if not .Values.postgres.backup.destinationPath }}{{ fail "postgres.backup.destinationPath is required when backup is enabled" }}{{- end }}
+{{- $fullname := include "<CHARTNAME>.fullname" . }}
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $fullname }}-backup
+  labels:
+    {{- include "<CHARTNAME>.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ .Values.postgres.backup.retention }}
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 100m
+        # memory request = limit enforced by the platform (PLT-3)
+        memory: 512Mi
+  configuration:
+    destinationPath: {{ .Values.postgres.backup.destinationPath }}
+    endpointURL: {{ .Values.postgres.backup.endpointURL }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ .Values.postgres.backup.s3Secret }}
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ .Values.postgres.backup.s3Secret }}
+        key: ACCESS_SECRET_KEY
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $fullname }}-db-daily
+  labels:
+    {{- include "<CHARTNAME>.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.postgres.backup.schedule | quote }}
+  backupOwnerReference: self
+  cluster:
+    name: {{ $fullname }}-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+{{- end }}

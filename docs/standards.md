@@ -89,10 +89,13 @@ item is always `MUST` and cannot be lowered or removed from the profile.
 
 ## Changing the profile for your project
 
-The profile is written into the `AGENTS.md` file at the root of your project.
-Each item is listed with its tier. To adjust the profile for a project, edit
-the tier of an item in `AGENTS.md`. For example, if your project intentionally
-has no public API, you can lower `API-1` from `SHOULD` to `COULD`.
+The profile is written into the `AGENTS.md` file at the root of your project,
+between the markers `<!-- launchpad:begin -->` and `<!-- launchpad:end -->`.
+Each item is listed with its tier. That part is replaced when the section is
+updated, so do not edit it. To adjust the profile for a project, add a row to
+the "Project overrides" table below the end marker, with the item, its new
+tier and a reason. For example, if your project intentionally has no public
+API, add `| API-1 | COULD | No public API |`. See [AI agents](ai-agents.md).
 
 Enforced items (marked "enforced" in the table above) cannot be lowered or
 removed: the platform will refuse the objects regardless of what the profile
