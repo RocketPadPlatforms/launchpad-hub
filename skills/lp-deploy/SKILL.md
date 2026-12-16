@@ -52,7 +52,7 @@ Two repositories take part: the **app repo** (source, Dockerfile, chart, CI) and
    ```
 
 6. **AGENTS.md.** Insert or update the Launchpad section ([AGENTS.md section](#agentsmd-section)).
-7. **Tenant repo.** Create `apps/<app>/application.yaml`, `apps/<app>/values.yaml` (the values that differ per environment, for example `replicaCount`, `existingSecret`, `httpRoute.hostnames`) and `apps/<app>/manifests/` (SealedSecrets). Base the Application on the starter's `example-application.yaml` and check it against this shape, which is what the platform accepts:
+7. **Tenant repo.** Create `apps/<app>/application.yaml`, `apps/<app>/values.yaml` (the values that differ per environment, for example `replicaCount`, `existingSecret`, `httpRoute.hostnames`) and `apps/<app>/manifests/` (SealedSecrets). Base the Application on the starter's `example-application.yaml`:
 
    ```yaml
    apiVersion: argoproj.io/v1alpha1
@@ -87,7 +87,7 @@ Two repositories take part: the **app repo** (source, Dockerfile, chart, CI) and
    ```
 
    Every `repoURL` must be registered for the tenant exactly (same `.git` suffix, no trailing slash). A new repository is a support request; a private one also needs a credential ([Secrets](#secrets)).
-8. **Check.** Run `lp-check` on the app repo (`chart`) and on the tenant repo (`apps/*/application.yaml`), and fix every FAIL.
+8. **Check.** Run `lp-check` on the app repo (`.`, which renders `chart/` as a chart) and on the tenant repo (`apps/*/application.yaml`), and fix every FAIL.
 9. **Hand over.** Applications are never synced from Git. Tell the human to run, after merging the tenant repo change:
 
    ```bash
@@ -133,16 +133,17 @@ spec:
 ## Custom domains
 
 1. The human requests the host by email to support (tenant name and host, no wildcards).
-2. They create the two DNS records from the confirmation email: `_acme-challenge.<host>` CNAME to the given `acme-dns` name, and `<host>` CNAME to the gateway name (ALIAS/ANAME or flattening for an apex domain).
+2. They create the two DNS records with the values support sends by email: `_acme-challenge.<host>` CNAME to the given `acme-dns` name, and `<host>` CNAME to the gateway name (ALIAS/ANAME or flattening for an apex domain).
 3. If the domain or a parent has a CAA record, it must allow `letsencrypt.org`.
-4. Only after support confirms: add the host to `httpRoute.hostnames` next to the platform name, and to `domains` in `launchpad.yaml`, run `lp-check`, merge.
+4. They tell support when both records are in place; the platform checks them before it enables the host.
+5. Only after support confirms by email: add the host to `httpRoute.hostnames` next to the platform name, and to `domains` in `launchpad.yaml`, run `lp-check`, merge.
 
 The exact record values are on the `lp-platform` skill's exposing-apps page ("Custom domains").
 
 ## CI wiring
 
-- `snippets/github-workflow.yml` builds the image with buildx, scans it with Trivy (fails on fixable HIGH and CRITICAL findings), runs `lp-check` on `chart/`, and on `main` pushes the image tagged with the 7-character commit hash, with an SBOM and provenance attestation.
-- Set the `lp-check` action's `@vX.Y.Z` to the hub release the project uses. Keep every other action pinned by full commit SHA with its version comment.
+- `snippets/github-workflow.yml` builds the image with buildx, scans it with Trivy (fails on fixable HIGH and CRITICAL findings), runs `lp-check` on the repository (default `.`, which renders `chart/`), and on `main` builds, scans again and pushes the image tagged with the 7-character commit hash, with an SBOM and provenance attestation.
+- Set the `lp-check` action's `@vX.Y.Z` to the hub release the project uses. A team that pins actions by commit SHA sets the action's `version` input to that release instead. Keep every other action pinned by full commit SHA with its version comment.
 - CI never deploys: there are no Argo CD tokens for pipelines. The release step is the tenant-repo commit above.
 - `LAUNCHPAD_REPO_TOKEN` is optional: only when the chart or Applications read private repositories. The human creates a fine-grained GitHub token that can only read the contents of those repositories and stores it as a repository secret; you never see its value.
 
@@ -150,8 +151,9 @@ The exact record values are on the `lp-platform` skill's exposing-apps page ("Cu
 
 Take the content of `snippets/agents-section.md` (without its first two lines) and apply the update rule:
 
-- If `AGENTS.md` has `<!-- launchpad:begin -->` and `<!-- launchpad:end -->`, replace only the text from the begin marker to the end marker, markers included, with the new one. Everything else stays as it is, above all the "Project overrides" table.
-- If the markers are missing, append the whole content (section, `## Project overrides` heading and empty table) at the end.
+- First count the marker lines. Unless there is exactly one `<!-- launchpad:begin -->` line before exactly one `<!-- launchpad:end -->` line, or neither marker at all, stop, change nothing and ask the human to fix the markers.
+- If `AGENTS.md` has one `<!-- launchpad:begin -->` before one `<!-- launchpad:end -->`, replace only the text from the begin marker to the end marker, markers included, with the new one. Everything else stays as it is, above all the "Project overrides" table.
+- If both markers are missing, append the whole content (section, `## Project overrides` heading and empty table) at the end.
 - If `AGENTS.md` is missing, create it with the content. If `CLAUDE.md` is missing, create it with the single line `@AGENTS.md`.
 
 Project-specific tier changes go into the "Project overrides" table, never between the markers. Enforced items cannot be overridden.

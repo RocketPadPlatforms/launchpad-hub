@@ -4,7 +4,7 @@ This repository ships seven Agent Skills for coding agents such as OpenCode and 
 
 ## Installing and upgrading
 
-Install the skills into a repository, from its root, with a release tag of this repository (Node.js required):
+Install the skills into a repository, from its root, with a release tag of this repository. The `skills` CLI needs Node.js 22.20 or later.
 
 ```bash
 npx skills add RocketPadPlatforms/launchpad-hub@vX.Y.Z -a opencode -a claude-code -y
