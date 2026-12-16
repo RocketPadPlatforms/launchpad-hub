@@ -139,13 +139,12 @@ assert "skills: frontmatter" "$_fm_bad" '. == 0'
 _tool_hits=0
 for _sk_dir in skills/*/; do
   [ -d "$_sk_dir" ] || continue
-  for _f in "$_sk_dir"SKILL.md "$_sk_dir"checks/**; do
-    [ -f "$_f" ] || continue
+  while IFS= read -r _f; do
     # strip common-rules block before scanning
     _stripped=$(sed '/<!-- common-rules:begin -->/,/<!-- common-rules:end -->/d' "$_f")
     _hits=$(echo "$_stripped" | grep -cwE '(kubectl|exec|port-forward|kubeconfig)' || true)
     _tool_hits=$((_tool_hits + _hits))
-  done
+  done < <(find "$_sk_dir" -maxdepth 1 -name SKILL.md; find "$_sk_dir" -path '*/checks/*' -type f)
 done
 assert "skills: no cluster tools or secret handling" "$_tool_hits" '. == 0'
 
@@ -157,5 +156,27 @@ for _sk in skills/*/SKILL.md; do
   grep -q '<!-- common-rules:end -->' "$_sk"   || { _cr_bad=$((_cr_bad+1)); }
 done
 assert "skills: common rules present" "$_cr_bad" '. == 0'
+
+# "skills: review and audit layout" — files exist, every check cites an ID, scripts are portable
+_lay_want=(
+  skills/lp-review/{SKILL,report-template}.md
+  skills/lp-review/checks/{config-12factor,process-lifecycle,health-probes,logging,chart,container-image}.md
+  skills/lp-security-audit/{SKILL,report-template}.md
+  skills/lp-security-audit/checks/app/{secrets,dependencies,sast,dockerfile,image-cves,ci}.md
+  skills/lp-security-audit/checks/gitops/{sealed-secrets,applications,values-secrets,repo-protection}.md
+  skills/lp-security-audit/scripts/{tool,advisories,scan-images}.sh
+  skills/lp-security-audit/scripts/trivy-{vulns,misconfig}.tpl
+)
+_lay_missing=$(for f in "${_lay_want[@]}"; do [ -f "$f" ] || echo "$f"; done | jq -R . | jq -cs .)
+_lay_ids='\b(PLT-[0-9]+|F[0-9]+|PRB|RES|IMG-[0-9]+|SA|SEC-[0-9]+|SC-[0-9]+|OBS-[0-9]+|API-?[0-9]+|DB-[0-9]+|A[0-9]{2}|CICD-SEC-[0-9]+)\b'
+_lay_noid=$({ find skills/lp-review/checks skills/lp-security-audit/checks -name '*.md' 2>/dev/null || true; } \
+  | while IFS= read -r f; do grep -qE "$_lay_ids" "$f" || echo "$f"; done | jq -R . | jq -cs .)
+_lay_badsh=$(for f in skills/lp-review/scripts/*.sh skills/lp-security-audit/scripts/*.sh; do
+  [ -f "$f" ] || continue
+  { bash -n "$f" 2>/dev/null && ! grep -qE '/tmp/opencode|nono|nix ' "$f"; } || echo "$f"
+done | jq -R . | jq -cs .)
+assert "skills: review and audit layout" \
+  "$(jq -n --argjson missing "$_lay_missing" --argjson noid "$_lay_noid" --argjson badsh "$_lay_badsh" '$ARGS.named')" \
+  '.missing == [] and .noid == [] and .badsh == []'
 
 exit $failed
