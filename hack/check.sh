@@ -179,4 +179,11 @@ assert "skills: review and audit layout" \
   "$(jq -n --argjson missing "$_lay_missing" --argjson noid "$_lay_noid" --argjson badsh "$_lay_badsh" '$ARGS.named')" \
   '.missing == [] and .noid == [] and .badsh == []'
 
+# "skills: all seven present" — the folder set must equal the seven names exactly
+_sk_expected="lp-database lp-debug lp-deploy lp-migrate lp-platform lp-review lp-security-audit"
+_sk_found=$(find skills -maxdepth 1 -mindepth 1 -type d -name 'lp-*' | xargs -I{} basename {} | sort | tr '\n' ' ' | sed 's/ $//')
+assert "skills: all seven present" \
+  "$(jq -n --arg got "$_sk_found" --arg want "$_sk_expected" '$ARGS.named')" \
+  '.got == .want'
+
 exit $failed
