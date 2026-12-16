@@ -1,6 +1,9 @@
 {{- if and .Values.autoscaling.enabled .Values.persistence.enabled }}
 {{- fail "autoscaling cannot be combined with persistence" }}
 {{- end }}
+{{- if and .Values.persistence.enabled (gt (int .Values.replicaCount) 1) }}
+{{- fail "persistence requires replicaCount 1" }}
+{{- end }}
 {{- if and .Values.postgres.enabled (not .Values.postgres.existingSecret) }}
 {{- fail "postgres.existingSecret is required" }}
 {{- end }}
@@ -51,8 +54,9 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
-          {{- if .Values.postgres.enabled }}
+          {{- if or .Values.postgres.enabled .Values.env }}
           env:
+            {{- if .Values.postgres.enabled }}
             - name: PGHOST
               value: {{ include "<CHARTNAME>.fullname" . }}-db-rw
             - name: PGDATABASE
@@ -67,6 +71,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.postgres.existingSecret }}
                   key: password
+            {{- end }}
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           {{- if .Values.existingSecret }}
           envFrom:

@@ -1,4 +1,6 @@
 {{- if and .Values.postgres.enabled .Values.postgres.backup.enabled }}
+{{- if not .Values.postgres.backup.s3Secret }}{{ fail "postgres.backup.s3Secret is required when backup is enabled" }}{{- end }}
+{{- if not .Values.postgres.backup.destinationPath }}{{ fail "postgres.backup.destinationPath is required when backup is enabled" }}{{- end }}
 {{- $fullname := include "<CHARTNAME>.fullname" . }}
 ---
 apiVersion: barmancloud.cnpg.io/v1

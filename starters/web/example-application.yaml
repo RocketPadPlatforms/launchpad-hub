@@ -1,4 +1,4 @@
-# Example Argo CD Application for a web app in the rpp-tenant multi-source layout.
+# Example Argo CD Application for a web app (see the hub's docs/deploying-apps.md).
 # Copy to apps/<app>/application.yaml in your tenant repo, uncomment and replace
 # <tenant>, <app>, <app-repo-url>, <tenant-repo-url>, <full-commit-sha> and <short-sha>.
 # <short-sha> is the 7-character hash of the same commit: the image tag CI pushed.

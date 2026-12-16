@@ -199,4 +199,74 @@ _stateful_no_pdb_at_one_replica() {
 }
 _stateful_no_pdb_at_one_replica
 
+# stateful_pvc_needs_one_replica: persistence with replicaCount > 1 must fail
+_stateful_pvc_needs_one_replica() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_pvc_needs_one_replica false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set persistence.enabled=true --set replicaCount=2 2>&1); rc=$?
+  local ok=false
+  [ "$rc" -ne 0 ] && grep -qF "persistence requires replicaCount 1" <<<"$out" && ok=true
+  result stateful_pvc_needs_one_replica "$ok" "exit $rc, output: $out"
+}
+_stateful_pvc_needs_one_replica
+
+# stateful_backup_needs_s3secret: backup.enabled without s3Secret must fail
+_stateful_backup_needs_s3secret() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web-stateful" >/dev/null 2>&1 \
+    || { result stateful_backup_needs_s3secret false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set postgres.enabled=true --set postgres.existingSecret=web-db \
+    --set postgres.backup.enabled=true \
+    --set 'postgres.backup.destinationPath=s3://bucket/web' 2>&1); rc=$?
+  local ok=false
+  [ "$rc" -ne 0 ] && grep -qF "postgres.backup.s3Secret is required" <<<"$out" && ok=true
+  result stateful_backup_needs_s3secret "$ok" "exit $rc, output: $out"
+}
+_stateful_backup_needs_s3secret
+
+# web_env_rendered: env[0] appears in the rendered Deployment
+_web_env_rendered() {
+  local tmpdir out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web" >/dev/null 2>&1 \
+    || { result web_env_rendered false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme --set appDomain=helium.app.rpp.gmbh \
+    --set env[0].name=LOG_LEVEL --set env[0].value=info 2>&1)
+  local ok=false
+  grep -qF "LOG_LEVEL" <<<"$out" && ok=true
+  result web_env_rendered "$ok" "LOG_LEVEL not found in rendered output"
+}
+_web_env_rendered
+
+# web_needs_app_domain: render without appDomain must fail when hostnames is empty
+_web_needs_app_domain() {
+  local tmpdir rc out
+  tmpdir=$(mktemp -d)
+  trap 'rm -rf "$tmpdir"' RETURN
+  helm create "$tmpdir/demo" --starter "$PWD/starters/web" >/dev/null 2>&1 \
+    || { result web_needs_app_domain false "helm create failed"; return; }
+  out=$(helm template demo "$tmpdir/demo" -n acme-demo \
+    --kube-version 1.36.6 \
+    --set tenant=acme 2>&1); rc=$?
+  local ok=false
+  [ "$rc" -ne 0 ] && grep -qF "appDomain is required" <<<"$out" && ok=true
+  result web_needs_app_domain "$ok" "exit $rc, output: $out"
+}
+_web_needs_app_domain
+
+
 exit $failed
