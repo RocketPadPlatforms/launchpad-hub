@@ -50,3 +50,39 @@ jobs:
         run: docker build -t lp-check:dev -f lp-check/Dockerfile .
       - name: Run starter tests
         run: LP_CHECK_IMAGE=lp-check:dev bash starters/test.sh
+
+  skills:
+    name: skills
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.20"
+      - name: List skills
+        run: |
+          set -euo pipefail
+          out=$(npx --yes skills@1.11.0 add "$GITHUB_WORKSPACE" --list 2>&1)
+          [ -n "$out" ] || { echo "ERROR: empty output from skills --list"; exit 1; }
+          expected="lp-platform lp-deploy lp-review lp-security-audit lp-debug lp-database lp-migrate"
+          for name in $expected; do
+            echo "$out" | grep -qF "$name" || { echo "ERROR: skill $name not found"; exit 1; }
+          done
+          count=$(echo "$out" | grep -cE 'lp-[a-z-]+$')
+          [ "$count" -eq 7 ] || { echo "ERROR: expected 7 skills, got $count"; exit 1; }
+          echo "OK: 7 skills listed"
+      - name: Install skills into scratch project
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          cd "$scratch"
+          npx --yes skills@1.11.0 add "$GITHUB_WORKSPACE" -a opencode -a claude-code -y --quiet
+          agents_count=$(find .agents/skills -maxdepth 1 -name 'lp-*' -type d | wc -l)
+          claude_count=$(find .claude/skills -maxdepth 1 -name 'lp-*' | wc -l)
+          [ "$agents_count" -eq 7 ] || { echo "ERROR: expected 7 in .agents/skills, got $agents_count"; exit 1; }
+          [ "$claude_count" -eq 7 ] || { echo "ERROR: expected 7 in .claude/skills, got $claude_count"; exit 1; }
+          echo "OK: $agents_count in .agents/skills, $claude_count in .claude/skills"
