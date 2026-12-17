@@ -35,7 +35,7 @@ item is always `MUST` and cannot be lowered or removed from the profile.
 | PLT-6 | No Kubernetes API calls from pods | MUST (enforced) | API unreachable | A |
 | PLT-7 | PDB allows ≥ 1 unavailable; PriorityClass `tenant` only | MUST (enforced) | Drains | G |
 | PLT-8 | Chart renders deterministically: no `lookup`, random, `gen*`, `now` | MUST | Argo CD renders; random values cause perpetual diff | A |
-| PLT-9 | Applications by hand or through one root Application (app of apps) in tenants-<t>, project <t>, no operation/status in Git; no ApplicationSets | MUST (enforced) | Refused | G |
+| PLT-9 | Applications by hand or through one root Application (app of apps) in `tenants-<t>`, project `<t>`, no `operation`/`status` in Git; no ApplicationSets | MUST (enforced) | Refused | G |
 | F1 | One app per repo, chart in the app repo, values in the tenant repo | SHOULD | rpp-tenant multi-source layout | B |
 | F2 | Lockfiles; no runtime installs | MUST | No shell to repair | A |
 | F3 | Config via env or mounted files; secrets only as namespace-scoped SealedSecrets; no plain Secret in Git | MUST | Sealed value bound to name + namespace | B |

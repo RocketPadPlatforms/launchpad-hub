@@ -274,9 +274,14 @@ _lp_path() {
 }
 
 # Argo CD objects once per kind, namespace and name, the first wins: an Application passed as a
-# file and read again through a root Application is checked once
+# file and read again through a root Application is checked once. A file without a namespace
+# gives way to the same object rendered with one (the root's destination).
 # shellcheck disable=SC2016
-LP_UNIQUE_ARGO='reduce .[] as $o ({seen: {}, out: []};
+LP_UNIQUE_ARGO='def argo: .apiVersion | startswith("argoproj.io/");
+  def kn: [.kind, .metadata.name // ""];
+  [.[] | select(argo and (.metadata.namespace // "") != "") | kn] as $named
+  | map(select(argo and (.metadata.namespace // "") == "" and (kn | IN($named[])) | not))
+  | reduce .[] as $o ({seen: {}, out: []};
   ($o | if (.apiVersion | startswith("argoproj.io/")) then [.kind, .metadata.namespace // "", .metadata.name // ""] | tojson
         else null end) as $k
   | if $k == null then .out += [$o] elif .seen[$k] then . else .seen[$k] = true | .out += [$o] end) | .out'
