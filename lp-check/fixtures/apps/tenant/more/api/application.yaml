@@ -1,0 +1,12 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: api
+spec:
+  project: acme
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: acme-api
+  source:
+    repoURL: @PLAIN_URL@
+    targetRevision: HEAD
