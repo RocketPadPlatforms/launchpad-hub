@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: tenants-acme
+data:
+  mode: production

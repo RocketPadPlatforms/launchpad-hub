@@ -106,6 +106,8 @@ tcase appset_kind             1 "[app-kind]"        -- "$c/appset.yaml"
 tcase app_wrong_project       1 "[app-project]"     -- "$c/wrong-project.yaml"
 tcase app_wrong_namespace     1 "[app-namespace]"   -- "$c/wrong-namespace.yaml"
 tcase app_wrong_destination   1 "[app-destination]" -- "$c/wrong-destination.yaml"
+tcase app_operation_refused   1 "[tenant-applications]" -- "$c/operation.yaml"
+tcase object_in_app_namespace_fails 1 "[app-destination]" -- fixtures/bad/app-namespace-object.yaml
 tcase app_oci_source          1 "[app-source]"      -- --repo "$chart_url" "$c/oci.yaml"
 tcase app_unlisted_repo       1 "[app-source]"      -- --repo "$tenant_url" "$c/unlisted.yaml"
 tcase app_count               1 "[app-count]"       -- "$c/count.yaml"

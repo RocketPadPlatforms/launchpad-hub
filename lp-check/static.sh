@@ -37,7 +37,7 @@ $cfg.tenant as $t
 | (
   # app-kind
   ($argo[] | select(.kind != "Application")
-    | finding("FAIL"; "\(.kind) is not available for tenants, use one Application per app"; "app-kind"; "deploying-apps.md")),
+    | finding("FAIL"; "\(.kind) is not available for tenants, use Applications (by hand or through a root Application)"; "app-kind"; "deploying-apps.md")),
   ($apps[] | . as $a | (
     # app-project
     (select(.spec.project != $project)
@@ -46,9 +46,14 @@ $cfg.tenant as $t
     (select(.metadata.namespace != $appns)
       | finding("FAIL"; "Applications must be in namespace \($appns), not \(.metadata.namespace // "unset")"; "app-namespace"; "deploying-apps.md")),
     # app-destination
-    (.spec.destination // {} | select(.server != $rules.destination.server or ((.namespace // "") | nsok | not))
-      | $a | finding("FAIL"; "destination \(.spec.destination // {} | tojson) must be server \($rules.destination.server) with a namespace \($nspat)";
+    # a root Application (app of apps) deploys Applications into $appns
+    (.spec.destination // {} | select(.server != $rules.destination.server or ((.namespace // "") | nsok or . == $appns | not))
+      | $a | finding("FAIL"; "destination \(.spec.destination // {} | tojson) must be server \($rules.destination.server) with a namespace \($nspat) or \($appns)";
           "app-destination"; "deploying-apps.md")),
+    # tenant-applications
+    (select(has("operation") or has("status"))
+      | finding("FAIL"; "Applications from Git may not set operation or status, start syncs with automated or through Argo CD";
+          "tenant-applications"; "deploying-apps.md")),
     # app-source
     ((.spec.sources // [.spec.source // empty]) as $srcs
       | if $srcs == [] then finding("FAIL"; "Application has no source"; "app-source"; "deploying-apps.md")
