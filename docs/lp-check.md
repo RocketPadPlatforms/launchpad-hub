@@ -4,7 +4,7 @@
 
 ## What it checks
 
-- **Static rules**: kinds you cannot create, Service types, priority classes, HTTPRoute hostnames and gateways, namespaces outside your tenant, Applications (project, namespace, destination, source repositories, number of Applications), charts that render differently on each run, and an estimate of your quota. See [Workload requirements](workload-requirements.md), [Exposing apps](exposing-apps.md) and [Deploying apps](deploying-apps.md).
+- **Static rules**: kinds you cannot create, Service types, priority classes, HTTPRoute hostnames and gateways, namespaces outside your tenant, Applications (project, namespace, destination, source repositories, no `operation` or `status`, number of Applications), charts that render differently on each run, and an estimate of your quota. See [Workload requirements](workload-requirements.md), [Exposing apps](exposing-apps.md) and [Deploying apps](deploying-apps.md).
 - **Admission policies**: the cluster's own policies, exported into this repository, for routes, volumes, secrets and workloads.
 - **Pod Security**: the `restricted` level, for Pods and for the pod template of every Deployment, StatefulSet, DaemonSet, Job and CronJob.
 - **LimitRange**: the container defaults and the limit to request ratios from [Limits](limits.md#container-defaults).
@@ -44,7 +44,7 @@ Argo CD Applications in the input are followed: `lp-check` clones their sources,
 What to pass depends on the repository:
 
 - **App repository or chart**: `.`, the whole repository.
-- **Tenant repository** (Applications plus their manifests, see [Repository layout](deploying-apps.md#repository-layout)): the Applications only, for example `apps/*/application.yaml`. Their manifests are read through the Applications, with the right namespace and Helm values; passing `.` would read them a second time on their own and report every finding twice.
+- **Tenant repository** (Applications plus their manifests, see [Repository layout](deploying-apps.md#repository-layout)): the Applications only, for example `apps/*/application.yaml`. Their manifests are read through the Applications, with the right namespace and Helm values; passing `.` would read them a second time on their own and report every finding twice. With a root Application ([App of apps](deploying-apps.md#app-of-apps)), pass it together with the Application files, for example `root.yaml apps/*/application.yaml`: an Application read through the root and passed as a file is checked once. What the Applications deploy is only rendered for the files you pass, not for Applications read through the root.
 
 ```sh
 docker run --rm -v "$PWD:/work:ro" -w /work ghcr.io/rocketpadplatforms/lp-check:vX.Y.Z apps/*/application.yaml
