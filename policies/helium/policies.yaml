@@ -307,6 +307,41 @@
   - "Deny"
 ---
 "apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicy"
+"metadata":
+  "name": "tenant-applications"
+"spec":
+  "failurePolicy": "Fail"
+  "matchConditions":
+  - "expression": "request.namespace.startsWith('tenants-')"
+    "name": "tenant-application-namespace"
+  "matchConstraints":
+    "resourceRules":
+    - "apiGroups":
+      - "argoproj.io"
+      "apiVersions":
+      - "*"
+      "operations":
+      - "CREATE"
+      - "UPDATE"
+      "resources":
+      - "applications"
+  "validations":
+  - "expression": "has(object.spec.project) && 'tenants-' + object.spec.project == request.namespace"
+    "message": "Applications in tenants-<t> must use project <t>."
+  - "expression": "!request.userInfo.username.startsWith('system:serviceaccount:tenants:') || ((has(object.operation) ? oldObject != null && has(oldObject.operation) && object.operation == oldObject.operation : oldObject == null || !has(oldObject.operation)) && (has(object.status) ? oldObject != null && has(oldObject.status) && object.status == oldObject.status : oldObject == null || !has(oldObject.status)))"
+    "message": "Applications synced from Git may not set or change operation or status: start syncs through Argo CD."
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
+"kind": "ValidatingAdmissionPolicyBinding"
+"metadata":
+  "name": "tenant-applications"
+"spec":
+  "policyName": "tenant-applications"
+  "validationActions":
+  - "Deny"
+---
+"apiVersion": "admissionregistration.k8s.io/v1"
 "kind": "MutatingAdmissionPolicy"
 "metadata":
   "name": "tenant-pod-egress-bandwidth"
