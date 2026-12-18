@@ -106,6 +106,30 @@ tcase appset_kind             1 "[app-kind]"        -- "$c/appset.yaml"
 tcase app_wrong_project       1 "[app-project]"     -- "$c/wrong-project.yaml"
 tcase app_wrong_namespace     1 "[app-namespace]"   -- "$c/wrong-namespace.yaml"
 tcase app_wrong_destination   1 "[app-destination]" -- "$c/wrong-destination.yaml"
+tcase app_operation_refused   1 "[tenant-applications]" -- "$c/operation.yaml"
+tcase object_in_app_namespace_fails 1 "[app-destination]" -- fixtures/bad/app-namespace-object.yaml
+# a filter that matches nothing only WARNs, so the root cases also assert that something was rendered
+rendered() { grep -qF "renders no objects" <<<"$last_out" && result "$1_rendered" false "$last_out"; }
+tcase root_destination_ok     0 "0 FAIL"            -- "$c/root-dest.yaml"
+rendered root_destination_ok
+# Argo CD would apply the values and manifests next to the Application files into tenants-acme
+tcase root_without_include_fails 1 "[app-destination]" -- "$c/root-no-include.yaml"
+tcase root_include_braces     0 "0 FAIL"            -- "$c/root-braces.yaml"
+rendered root_include_braces
+tcase root_exclude            0 "0 FAIL"            -- "$c/root-exclude.yaml"
+rendered root_exclude
+tcase root_child_without_namespace 0 "0 FAIL"       -- "$c/root-nons.yaml"
+rendered root_child_without_namespace
+# patterns match the path below the source path, also when the path ends in /
+tcase root_path_trailing_slash 0 "0 FAIL"           -- "$c/root-slash.yaml"
+rendered root_path_trailing_slash
+# like Argo CD's glob: bash extglob syntax is literal
+tcase root_extglob_literal    0 "renders no objects" -- "$c/root-extglob.yaml"
+# the child file has no namespace; read again through the root it is the same Application
+tcase root_with_child_file    1 "[service-type]"    -- "$c/root-nons.yaml" "$repos/tenant.git/more/api/application.yaml"
+grep -qF "[app-namespace]" <<<"$last_out" && result root_with_child_file_once false "$last_out"
+tcase duplicate_apps_once     1 "[app-project]"     -- "$c/wrong-project.yaml" "$c/wrong-project.yaml"
+[ "$(grep -cF "[app-project]" <<<"$last_out")" = 1 ] || result duplicate_apps_once_count false "$last_out"
 tcase app_oci_source          1 "[app-source]"      -- --repo "$chart_url" "$c/oci.yaml"
 tcase app_unlisted_repo       1 "[app-source]"      -- --repo "$tenant_url" "$c/unlisted.yaml"
 tcase app_count               1 "[app-count]"       -- "$c/count.yaml"

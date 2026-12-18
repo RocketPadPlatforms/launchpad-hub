@@ -1,0 +1,15 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: tenants-acme
+spec:
+  project: acme
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tenants-acme
+  source:
+    repoURL: @TENANT_URL@
+    targetRevision: main
+    path: apps/
+    directory: {recurse: true, include: 'web/application.yaml'}

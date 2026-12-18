@@ -26,13 +26,15 @@ _lp_objects() {
   local origin=$1 ns=${2:-} json
   [ -n "$ns" ] || ns=$(jq -r .namespace <<<"$CONFIG_JSON")
   json=$(yq -o=json -I=0 '.' -) || lp_die "cannot parse YAML in $origin"
-  jq -c --arg origin "$origin" --arg ns "$ns" --argjson cluster "$LP_CLUSTER_KINDS" '
+  jq -c --arg origin "$origin" --arg ns "$ns" --arg rendered "${2:+1}" --argjson cluster "$LP_CLUSTER_KINDS" '
     def k8s: type == "object" and (.apiVersion | type) == "string" and (.kind | type) == "string";
     if k8s and .kind == "List" then .items[]? else . end
     | select(k8s)
     | .metadata.annotations["lp-check/origin"] = $origin
-    # Argo CD objects are checked for their own namespace (app-namespace)
-    | if (.metadata.namespace // "") == "" and (.kind | IN($cluster[]) | not) and (.apiVersion | startswith("argoproj.io/") | not)
+    # Argo CD objects passed as files are checked for their own namespace (app-namespace);
+    # rendered (from an Application, app of apps, or a chart) they land in the render namespace, as in Argo CD
+    | if (.metadata.namespace // "") == "" and (.kind | IN($cluster[]) | not)
+        and ($rendered == "1" or (.apiVersion | startswith("argoproj.io/") | not))
       then .metadata.namespace = $ns else . end' <<<"$json" \
     || lp_die "cannot read objects from $origin"
 }
@@ -188,6 +190,19 @@ _lp_app() {
   return 0
 }
 
+# _lp_glob PATTERN PATH: Argo CD's directory include/exclude match (gobwas glob without
+# separators: * crosses /, {a,b} alternatives), on the path below the source path
+_lp_glob() {
+  local pat=$1
+  # ( ) | are literal in gobwas; escaped, extglob only sees the groups made from braces below
+  pat=${pat//(/\\(} pat=${pat//)/\\)} pat=${pat//|/\\|}
+  while [[ $pat =~ ^(.*)\{([^{}]*)\}(.*)$ ]]; do
+    pat="${BASH_REMATCH[1]}@(${BASH_REMATCH[2]//,/|})${BASH_REMATCH[3]}"
+  done
+  # shellcheck disable=SC2053
+  (shopt -s extglob; [[ $2 == $pat ]])
+}
+
 # _lp_source: objects of source $i of _lp_app, which sets s p dir srcs refs ns origin appns name depth.
 # Status 3: a finding explains why nothing was rendered.
 _lp_source() {
@@ -226,7 +241,14 @@ _lp_source() {
     _lp_helm "$p" "$(jq -r --arg n "$name" '.helm.releaseName // $n' <<<"$s")" "$ns" "$origin" "$origin" \
       "$origin source $((i + 1))" "${args[@]}"
   else
-    while IFS= read -r -d '' f; do _lp_objects "$origin" "$ns" <"$f"; done \
+    local inc exc
+    inc=$(jq -r '.directory.include // ""' <<<"$s") || lp_die "cannot read directory options of $origin"
+    exc=$(jq -r '.directory.exclude // ""' <<<"$s") || lp_die "cannot read directory options of $origin"
+    while IFS= read -r -d '' f; do
+      if [ -n "$exc" ] && _lp_glob "$exc" "${f#"${p%/}"/}"; then continue; fi
+      if [ -n "$inc" ] && ! _lp_glob "$inc" "${f#"${p%/}"/}"; then continue; fi
+      _lp_objects "$origin" "$ns" <"$f"
+    done \
       < <(find "$p" -mindepth 1 "${depth[@]}" -name '.*' -prune -o -type f \( -name '*.yaml' -o -name '*.yml' \) -print0 | sort -z)
   fi
 }
@@ -251,6 +273,19 @@ _lp_path() {
   return 0
 }
 
+# Argo CD objects once per kind, namespace and name, the first wins: an Application passed as a
+# file and read again through a root Application is checked once. A file without a namespace
+# gives way to the same object rendered with one (the root's destination).
+# shellcheck disable=SC2016
+LP_UNIQUE_ARGO='def argo: .apiVersion | startswith("argoproj.io/");
+  def kn: [.kind, .metadata.name // ""];
+  [.[] | select(argo and (.metadata.namespace // "") != "") | kn] as $named
+  | map(select(argo and (.metadata.namespace // "") == "" and (kn | IN($named[])) | not))
+  | reduce .[] as $o ({seen: {}, out: []};
+  ($o | if (.apiVersion | startswith("argoproj.io/")) then [.kind, .metadata.namespace // "", .metadata.name // ""] | tojson
+        else null end) as $k
+  | if $k == null then .out += [$o] elif .seen[$k] then . else .seen[$k] = true | .out += [$o] end) | .out'
+
 # render_inputs PATH... -> JSON array of objects on stdout
 render_inputs() {
   local p app lines="" apps out
@@ -258,14 +293,16 @@ render_inputs() {
     lines+=$(_lp_path "${p%/}") || exit 2
     lines+=$'\n'
   done
+  lines=$(jq -cs "$LP_UNIQUE_ARGO | .[]" <<<"$lines") || lp_die "cannot collect objects"
   apps=$(jq -c 'select((.apiVersion | startswith("argoproj.io/")) and .kind == "Application")' <<<"$lines") \
     || lp_die "cannot list Applications"
+  lines+=$'\n'
   while IFS= read -r app; do
     [ -n "$app" ] || continue
     lines+=$(_lp_app "$app") || exit 2
     lines+=$'\n'
   done <<<"$apps"
-  out=$(jq -cs '.' <<<"$lines") || lp_die "cannot collect objects"
+  out=$(jq -cs "$LP_UNIQUE_ARGO" <<<"$lines") || lp_die "cannot collect objects"
   [ "$out" != "[]" ] || lp_die "no Kubernetes objects found in $*"
   echo "$out"
 }
